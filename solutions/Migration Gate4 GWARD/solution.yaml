@@ -1,3 +1,4 @@
-name: soap-to-rest
+name: Migration Gate4 GWARD
 description: Solution package for analyzing SOAP services and supporting migration to REST.
 version: 0.1.0
+status: draft

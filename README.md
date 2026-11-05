@@ -2,7 +2,7 @@
 
 Portail de découverte des **solutions partageables** et des **agents personnalisés d’application**, utilisables avec GitHub Copilot. Interface française, palette bleue et logo Capgemini, sans tableau de bord d’administration.
 
-Ce livrable contient le **code de la plateforme**, ses scripts, ses tests et ses workflows. Les dossiers `solutions/` et `applications/` sont volontairement vides : aucun contenu d’agent n’est fourni. Le portail affiche un état vide propre tant que vous n’avez pas ajouté vos entrées.
+Ce livrable contient le **code de la plateforme**, ses scripts, ses tests et ses workflows. Les manifests fournis dans `solutions/` et `applications/` sont des brouillons et ne sont pas inclus dans le catalogue. Le portail affiche un état vide propre tant qu’aucune entrée n’est publiée.
 
 ## Prérequis
 
@@ -78,12 +78,13 @@ Les contrats de données sont définis dans `schemas/solution.schema.json` et `s
 | `name`, `description`, `owner` | Informations affichées sur la fiche. |
 | `version` | Version courante au format MAJEUR.MINEUR.CORRECTIF. |
 | `visibility` | `public` ou `private`, choix explicite obligatoire. |
+| `status` | `draft` pour exclure un brouillon du catalogue, `published` pour valider et inclure l’entrée. Sans valeur, l’entrée est considérée publiée. |
 | `category` | Catégorie de recherche. |
 | `technologies` | Liste de technologies. |
 | `agent_profile` | Chemin relatif `.github/agents/<nom>.agent.md`. |
 | `gitlab_project_id` | Entier positif, uniquement pour une application. |
 
-Une solution utilise `solutions/<id>/solution.yaml`. Une application utilise `applications/<id>/application.yaml`. Chaque dossier nécessite également un README et le profil indiqué. Les skills et leurs ressources sont optionnels. Leur structure est conservée dans les ZIP. Le validateur rejette les liens symboliques et les références Markdown vers des fichiers extérieurs au dossier.
+Une solution utilise `solutions/<id>/solution.yaml`. Une application utilise `applications/<id>/application.yaml`. Les dossiers en brouillon doivent définir `status: draft`; les entrées publiées nécessitent tous les champs du schéma, un README et le profil indiqué. Les skills et leurs ressources sont optionnels. Leur structure est conservée dans les ZIP. Le validateur rejette les liens symboliques et les références Markdown vers des fichiers extérieurs au dossier.
 
 La validation JSON Schema du MVP est implémentée dans `validate_schema()` avec le sous-ensemble utilisé par ces deux schémas : types, champs requis, propriétés supplémentaires, formats par expression régulière, minimum, longueur et enums. Si vous enrichissez les schémas avec d’autres règles, enrichissez ce validateur ou utilisez une bibliothèque JSON Schema complète.
 

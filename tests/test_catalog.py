@@ -75,8 +75,26 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
         self.assertNotIn('private-entry', (output / 'data/catalog.json').read_text())
 
     def test_missing_metadata_fails(self):
-        (self.root / 'solutions' / 'incomplete').mkdir()
+        incomplete = self.root / 'solutions' / 'incomplete'
+        incomplete.mkdir()
+        (incomplete / 'README.md').write_text('# Incomplete package')
         with self.assertRaises(ValueError):
+            read_entries(self.root)
+
+    def test_empty_directories_are_ignored(self):
+        (self.root / 'solutions' / 'empty').mkdir()
+        self.assertEqual(read_entries(self.root), [])
+
+    def test_draft_entries_are_not_indexed(self):
+        folder = self.root / 'solutions' / 'draft-entry'
+        folder.mkdir()
+        (folder / 'solution.yaml').write_text(yaml.safe_dump({'status': 'draft'}))
+        self.assertEqual(read_entries(self.root), [])
+
+    def test_invalid_status_fails(self):
+        folder, path, meta = self.entry()
+        path.write_text(yaml.safe_dump({**meta, 'status': 'archived'}))
+        with self.assertRaisesRegex(ValueError, 'status'):
             read_entries(self.root)
 
     def test_invalid_id_version_and_gitlab_id_fail(self):

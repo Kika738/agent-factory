@@ -79,9 +79,16 @@ def read_entries(root=ROOT):
                 continue
             meta_path = folder / filename
             if not meta_path.is_file():
+                if not any(path.is_file() or path.is_symlink() for path in folder.rglob('*')):
+                    continue
                 raise ValueError(f'{folder}: {filename} manquant')
-            paths = list(files_in(folder))
             meta = load_yaml(meta_path)
+            status = meta.get('status', 'published')
+            if status not in ('draft', 'published'):
+                raise ValueError(f'{folder}: status doit être draft ou published')
+            if status == 'draft':
+                continue
+            paths = list(files_in(folder))
             validate_schema(meta, schema)
             if meta['id'] != folder.name:
                 raise ValueError(f'{folder}: id différent du nom du dossier')

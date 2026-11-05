@@ -60,6 +60,13 @@
     "gitlab_project_id": {
       "type": "integer",
       "minimum": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "published"
+      ]
     }
   }
 }
