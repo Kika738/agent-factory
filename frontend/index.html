@@ -2,31 +2,66 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Catalogue des agents, applications et solutions.">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Catalogue interne des solutions et agents d’application pour GitHub Copilot.">
   <title>Agent Factory</title>
   <link rel="stylesheet" href="css/styles.css">
-  <script type="module" src="js/app.js"></script>
+  <script src="js/vscode.js" defer></script>
+  <script src="js/catalog.js" defer></script>
+  <script src="js/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="./" aria-label="Agent Factory, accueil">
-      <img src="assets/capgemini.svg" alt="Capgemini">
-      <span>Agent Factory</span>
-    </a>
+    <a class="brand" href="./" aria-label="Agent Factory — accueil"><img src="assets/capgemini.svg" alt="Capgemini" width="40" height="40"><span>Agent Factory</span></a>
+    <span class="topnote">Le savoir-faire des équipes, dans GitHub Copilot.</span>
+    <button class="text-button" id="guide-button">Comment ça marche ↗</button>
   </header>
   <main>
-    <section class="catalog-header" aria-labelledby="page-title">
-      <p class="eyebrow">Espace de travail</p>
-      <h1 id="page-title">Catalogue</h1>
-      <p class="lede">Parcourez les agents, applications et solutions disponibles.</p>
-      <label class="search-label" for="catalog-search">Rechercher dans le catalogue</label>
-      <input id="catalog-search" type="search" placeholder="Nom ou description" autocomplete="off">
+    <section class="hero">
+      <span class="eyebrow">LE CATALOGUE DES ÉQUIPES</span>
+      <h1>Le bon agent pour votre prochain projet.</h1>
+      <p>Explorez les solutions partageables et retrouvez les agents personnalisés de vos applications.</p>
+      <span class="integration">GitHub Copilot · Agents, skills & assets</span>
     </section>
-    <section class="catalog-content" aria-live="polite">
-      <p id="catalog-status">Chargement du catalogue…</p>
-      <div id="catalog-list" class="catalog-list"></div>
+    <nav class="tabs" aria-label="Type de contenu">
+      <button id="solutions-tab" class="active" aria-pressed="true" data-kind="solutions">Solutions <span id="solutions-count">0</span></button>
+      <button id="applications-tab" aria-pressed="false" data-kind="applications">Applications <span id="applications-count">0</span></button>
+    </nav>
+    <section aria-label="Recherche dans le catalogue">
+      <div class="toolbar">
+        <label class="search-label"><span class="sr-only">Rechercher un nom, une technologie ou une équipe</span><input type="search" id="search" placeholder="Rechercher un nom, une technologie, une équipe…"></label>
+        <label><span class="sr-only">Catégorie</span><select id="category"><option value="">Toutes les catégories</option></select></label>
+      </div>
+      <div class="section-label"><span id="result-count" aria-live="polite">Chargement…</span><span id="audience"></span></div>
+      <div class="grid" id="catalog" aria-busy="true"></div>
+      <div class="message" id="message" hidden></div>
     </section>
+    <footer>Agent Factory · GitHub est la source du catalogue. Le code applicatif reste dans GitLab.</footer>
   </main>
+  <dialog id="detail-dialog" aria-labelledby="detail-title">
+    <div class="dialog-top"><span class="eyebrow" id="detail-kind"></span><button class="close" id="close-detail" aria-label="Fermer la fiche">×</button></div>
+    <h2 id="detail-title"></h2>
+    <p id="detail-description"></p>
+    <div class="metadata" id="detail-metadata"></div>
+    <div class="actions">
+      <button class="primary" id="open-vscode">Ouvrir dans VS Code ↗</button>
+      <a class="secondary" id="download">Télécharger le dossier ZIP ↓</a>
+    </div>
+    <section id="vscode-panel" class="callout" hidden>
+      <h3>Ouvrir les fichiers de l’agent</h3>
+      <p id="clone-description"></p>
+      <a class="primary" id="clone-link" hidden>Cloner le dépôt dans VS Code ↗</a>
+      <p class="small" id="clone-note"></p>
+      <label for="local-folder">Déjà installé ? Chemin complet du dossier contenant <code>.github/</code></label>
+      <input id="local-folder" placeholder="C:/projets/mon-application ou /Users/vous/projets/mon-application" spellcheck="false" autocomplete="off">
+      <p class="error-text" id="path-error" role="status"></p>
+      <div class="actions"><a class="secondary" id="open-profile" aria-disabled="true">Ouvrir le profil .agent.md ↗</a><a class="secondary" id="open-folder" aria-disabled="true">Ouvrir le dossier ↗</a></div>
+      <p class="small">Les liens ouvrent VS Code après accord du navigateur. Ils ne lancent aucun agent. Le chemin local doit déjà exister.</p>
+    </section>
+    <section><h3>Description de l’application ou de la solution</h3><pre id="readme" class="readme"></pre></section>
+    <section><h3>Fichiers et ressources</h3><div class="file-browser"><div class="file-list" id="files"></div><div class="file-preview"><div class="file-header"><span id="file-path"></span><button class="text-button" id="copy-file">Copier</button></div><pre id="file-content"></pre></div></div></section>
+  </dialog>
+  <dialog id="guide-dialog" aria-labelledby="guide-title"><button class="close" id="close-guide" aria-label="Fermer le guide">×</button><h2 id="guide-title">Du catalogue à votre éditeur</h2><ol class="guide"><li><strong>Choisir une solution ou une application.</strong><p>La fiche décrit son rôle, sa version et les ressources disponibles.</p></li><li><strong>Ouvrir le dépôt dans VS Code.</strong><p>Si le dépôt est configuré, le lien demande à VS Code de le cloner. VS Code peut demander votre connexion GitHub et le dossier de destination.</p></li><li><strong>Ouvrir le sous-dossier indiqué.</strong><p>Chaque entrée possède son propre dossier .github avec son agent, ses skills et ses assets.</p></li><li><strong>Utiliser GitHub Copilot.</strong><p>Pour travailler sur une application GitLab locale, fusionnez les ressources .github de l’entrée choisie avec celles du projet, puis sélectionnez l’agent dans Copilot Chat.</p></li></ol><p class="small">GitHub Pages seul n’installe pas automatiquement un dossier dans un projet local. Le clonage récupère le dépôt complet et n’active pas automatiquement le profil Copilot.</p></dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
 </body>
 </html>

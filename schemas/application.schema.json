@@ -1,7 +1,65 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "application.schema.json",
-  "title": "Application manifest",
+  "title": "application",
   "type": "object",
-  "additionalProperties": true
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "description",
+    "owner",
+    "version",
+    "visibility",
+    "category",
+    "technologies",
+    "agent_profile",
+    "gitlab_project_id"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "\\d+\\.\\d+\\.\\d+"
+    },
+    "visibility": {
+      "type": "string",
+      "enum": [
+        "public",
+        "private"
+      ]
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1
+    },
+    "technologies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "agent_profile": {
+      "type": "string",
+      "minLength": 1
+    },
+    "gitlab_project_id": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
 }

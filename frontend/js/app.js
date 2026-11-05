@@ -1,36 +1,161 @@
-import { flattenCatalog, loadCatalog } from "./catalog.js";
-
-const status = document.querySelector("#catalog-status");
-const list = document.querySelector("#catalog-list");
-const search = document.querySelector("#catalog-search");
-let entries = [];
-
-function renderCatalog() {
-  const query = search.value.trim().toLocaleLowerCase();
-  const matches = entries.filter((entry) =>
-    `${entry.name ?? ""} ${entry.description ?? ""} ${entry.kind}`.toLocaleLowerCase().includes(query),
-  );
-  list.replaceChildren(...matches.map((entry) => {
-    const article = document.createElement("article");
-    article.className = "catalog-item";
-    const kind = document.createElement("p");
-    kind.className = "catalog-kind";
-    kind.textContent = entry.kind;
-    const title = document.createElement("h2");
-    title.textContent = entry.name ?? "Sans nom";
-    const description = document.createElement("p");
-    description.textContent = entry.description ?? "Aucune description disponible.";
-    article.append(kind, title, description);
-    return article;
-  }));
-  status.textContent = matches.length ? `${matches.length} élément(s)` : "Aucun élément dans le catalogue.";
+'use strict';
+const $ = selector => document.querySelector(selector);
+const state = { data: null, kind: 'solutions', selected: null, selectedFile: null };
+let toastTimer;
+function node(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
 }
-
-search.addEventListener("input", renderCatalog);
-
-try {
-  entries = flattenCatalog(await loadCatalog());
-  renderCatalog();
-} catch (error) {
-  status.textContent = error.message;
+function toast(message) {
+  $('#toast').textContent = message;
+  $('#toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 4000);
 }
+function showMessage(title, text, isError = false) {
+  const box = $('#message');
+  box.replaceChildren(node('h2', '', title), node('p', '', text));
+  box.classList.toggle('error', isError);
+  box.hidden = false;
+}
+function categories() {
+  const select = $('#category');
+  select.replaceChildren(new Option('Toutes les catégories', ''));
+  [...new Set(state.data.items.filter(item => item.kind === state.kind).map(item => item.category))]
+    .sort().forEach(category => select.add(new Option(category, category)));
+}
+function render() {
+  if (!state.data) return;
+  const items = AgentCatalog.filter(state.data.items, state.kind, $('#search').value, $('#category').value);
+  $('#catalog').replaceChildren();
+  $('#message').hidden = true;
+  $('#result-count').textContent = `${items.length} ${state.kind === 'solutions' ? 'solution(s)' : 'application(s)'}`;
+  if (!items.length) {
+    const total = state.data.items.filter(item => item.kind === state.kind).length;
+    showMessage(total ? 'Aucun résultat' : 'Le catalogue est prêt à accueillir vos contenus', total ?
+      'Essayez une autre recherche ou catégorie.' :
+      `Ajoutez un dossier valide sous ${state.kind}/ dans GitHub, puis fusionnez-le sur main. Le catalogue sera mis à jour lors de la publication.`);
+  }
+  for (const item of items) {
+    const card = node('article', 'card');
+    const top = node('div', 'card-top');
+    top.append(node('span', 'icon', state.kind === 'solutions' ? '◇' : '▧'),
+      node('span', 'badge', state.kind === 'solutions' ? 'Solution partageable' : 'Agent d’application'));
+    const tags = node('div', 'tags');
+    item.technologies.forEach(technology => tags.append(node('span', 'tag', technology)));
+    const bottom = node('div', 'card-bottom');
+    const owner = node('span', 'owner', `${item.owner} · v${item.version}`);
+    const button = node('button', '', state.kind === 'solutions' ? 'Découvrir la solution ↗' : 'Découvrir l’application ↗');
+    button.onclick = () => openDetail(item);
+    bottom.append(owner, button);
+    card.append(top, node('h2', '', item.name), node('p', '', item.description), tags, bottom);
+    $('#catalog').append(card);
+  }
+}
+function setLink(element, href) {
+  if (href) {
+    element.href = href;
+    element.setAttribute('aria-disabled', 'false');
+    element.removeAttribute('tabindex');
+  } else {
+    element.removeAttribute('href');
+    element.setAttribute('aria-disabled', 'true');
+    element.setAttribute('tabindex', '-1');
+  }
+}
+function showFile(index) {
+  const file = state.selected.files[index];
+  state.selectedFile = file;
+  $('#file-path').textContent = file.path;
+  $('#file-content').textContent = file.content === null ?
+    'Fichier binaire ou supérieur à 200 Ko. Disponible dans le dossier ZIP.' : file.content;
+  $('#copy-file').disabled = file.content === null;
+  document.querySelectorAll('[data-file]').forEach(button => {
+    const active = Number(button.dataset.file) === index;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+function openDetail(item) {
+  state.selected = item;
+  $('#detail-kind').textContent = item.kind === 'solutions' ? 'SOLUTION PARTAGEABLE' : 'APPLICATION';
+  $('#detail-title').textContent = item.name;
+  $('#detail-description').textContent = item.description;
+  $('#detail-metadata').textContent = `${item.owner} · Version ${item.version} · ${item.files.length} fichiers` +
+    (item.kind === 'applications' ? ` · Projet GitLab #${item.gitlab_project_id}` : '');
+  $('#readme').textContent = item.readme;
+  $('#download').href = item.download;
+  $('#download').download = item.download.split('/').pop();
+  $('#vscode-panel').hidden = true;
+  $('#local-folder').value = '';
+  $('#path-error').textContent = '';
+  setLink($('#open-profile'), null);
+  setLink($('#open-folder'), null);
+  const cloneURL = AgentVSCode.cloneLink(state.data.repository_url);
+  $('#clone-link').hidden = !cloneURL;
+  if (cloneURL) $('#clone-link').href = cloneURL;
+  $('#clone-description').textContent = cloneURL ?
+    'VS Code peut récupérer le dépôt complet sans téléchargement ni décompression de ZIP.' :
+    'Le dépôt GitHub n’est pas encore configuré. Renseignez repository_url dans site.yaml puis republiez pour activer le clonage.';
+  $('#clone-note').textContent = cloneURL ?
+    `Après clonage, ouvrez le sous-dossier ${item.source_path}. Le clonage seul ne sélectionne pas automatiquement cet agent dans Copilot.` :
+    'En attendant, vous pouvez utiliser le dossier ZIP ou ouvrir une copie locale existante.';
+  $('#files').replaceChildren();
+  item.files.forEach((file, index) => {
+    const button = node('button', '', file.path);
+    button.dataset.file = String(index);
+    button.onclick = () => showFile(index);
+    $('#files').append(button);
+  });
+  showFile(Math.max(0, item.files.findIndex(file => file.path === item.agent_profile)));
+  $('#detail-dialog').showModal();
+}
+$('#search').addEventListener('input', render);
+$('#category').addEventListener('change', render);
+document.querySelectorAll('[data-kind]').forEach(button => button.onclick = () => {
+  state.kind = button.dataset.kind;
+  $('#search').value = '';
+  document.querySelectorAll('[data-kind]').forEach(tab => {
+    const active = tab === button;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-pressed', String(active));
+  });
+  if (state.data) { categories(); render(); }
+});
+$('#open-vscode').onclick = () => { $('#vscode-panel').hidden = false; };
+$('#local-folder').oninput = () => {
+  const input = $('#local-folder').value;
+  const links = AgentVSCode.localLinks(input, state.selected.agent_profile);
+  $('#path-error').textContent = input && !links ? 'Indiquez un chemin absolu valide vers le dossier qui contient .github/.' : '';
+  setLink($('#open-profile'), links?.file);
+  setLink($('#open-folder'), links?.folder);
+};
+$('#copy-file').onclick = async () => {
+  try { await navigator.clipboard.writeText(state.selectedFile.content); toast('Contenu copié'); }
+  catch { toast('Copie indisponible. Sélectionnez le texte du fichier pour le copier.'); }
+};
+$('#close-detail').onclick = () => $('#detail-dialog').close();
+$('#guide-button').onclick = () => $('#guide-dialog').showModal();
+$('#close-guide').onclick = () => $('#guide-dialog').close();
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+}
+async function start() {
+  try {
+    const response = await fetch('data/catalog.json', { cache: 'no-cache' });
+    if (!response.ok) throw new Error(`Catalogue indisponible (HTTP ${response.status}).`);
+    state.data = AgentCatalog.validate(await response.json());
+    document.title = state.data.title || 'Agent Factory';
+    for (const kind of ['solutions', 'applications']) {
+      $(`#${kind}-count`).textContent = state.data.items.filter(item => item.kind === kind).length;
+    }
+    $('#audience').textContent = state.data.audience === 'public' ? 'Catalogue public' : 'Catalogue interne · accès à contrôler';
+    categories(); render();
+  } catch (error) {
+    $('#result-count').textContent = 'Catalogue indisponible';
+    showMessage('Impossible de charger le catalogue', `${error.message} Construisez le site et ouvrez-le via un serveur HTTP.`, true);
+  } finally { $('#catalog').setAttribute('aria-busy', 'false'); }
+}
+start();
