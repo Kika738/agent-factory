@@ -34,6 +34,8 @@ jobs:
 
       - name: Configurer GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Préparer le site pour publication
         uses: actions/upload-pages-artifact@v3
