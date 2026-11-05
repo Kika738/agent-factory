@@ -74,7 +74,7 @@ Les contrats de données sont définis dans `schemas/solution.schema.json` et `s
 
 | Champ | Usage |
 |---|---|
-| `id` | Identifiant en minuscules avec tirets, identique au nom du dossier. |
+| `id` | Identifiant en minuscules avec tirets, correspondant au slug du nom de dossier. |
 | `name`, `description`, `owner` | Informations affichées sur la fiche. |
 | `version` | Version courante au format MAJEUR.MINEUR.CORRECTIF. |
 | `visibility` | `public` ou `private`, choix explicite obligatoire. |

@@ -1,6 +1,39 @@
 {
   "items": [
     {
+      "id": "migration-gate4-gward",
+      "name": "Migration Gate4 GWARD",
+      "description": "Solution package for analyzing SOAP services and supporting migration to REST.",
+      "owner": "Equipe de demonstration",
+      "version": "0.1.0",
+      "visibility": "public",
+      "category": "Modernisation",
+      "technologies": [
+        "SOAP",
+        "REST"
+      ],
+      "agent_profile": ".github/agents/soap-to-rest.agent.md",
+      "status": "published",
+      "kind": "solutions",
+      "source_path": "solutions/Migration Gate4 GWARD"
+    },
+    {
+      "id": "migration-iosw-gatape",
+      "name": "Migration IOSW GATAPE",
+      "description": "Solution package for modernizing a Java API.",
+      "owner": "Equipe de demonstration",
+      "version": "0.1.0",
+      "visibility": "public",
+      "category": "Modernisation",
+      "technologies": [
+        "Java"
+      ],
+      "agent_profile": ".github/agents/modernize-java-api.agent.md",
+      "status": "published",
+      "kind": "solutions",
+      "source_path": "solutions/Migration IOSW GATAPE"
+    },
+    {
       "id": "gedaffaire",
       "name": "Gedaffaire (demonstration)",
       "description": "Fiche statique de demonstration pour le package Gedaffaire.",

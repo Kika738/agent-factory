@@ -1,4 +1,10 @@
+id: migration-gate4-gward
 name: Migration Gate4 GWARD
 description: Solution package for analyzing SOAP services and supporting migration to REST.
+owner: Equipe de demonstration
 version: 0.1.0
-status: draft
+visibility: public
+category: Modernisation
+technologies: [SOAP, REST]
+agent_profile: .github/agents/soap-to-rest.agent.md
+status: published

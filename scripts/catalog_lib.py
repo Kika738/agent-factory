@@ -65,6 +65,10 @@ def files_in(folder):
             yield path
 
 
+def folder_id(folder_name):
+    return re.sub(r'[^a-z0-9]+', '-', folder_name.lower()).strip('-')
+
+
 def read_entries(root=ROOT):
     entries = []
     for kind, filename in [('solutions', 'solution.yaml'), ('applications', 'application.yaml')]:
@@ -90,8 +94,8 @@ def read_entries(root=ROOT):
                 continue
             paths = list(files_in(folder))
             validate_schema(meta, schema)
-            if meta['id'] != folder.name:
-                raise ValueError(f'{folder}: id différent du nom du dossier')
+            if meta['id'] != folder_id(folder.name):
+                raise ValueError(f'{folder}: id différent du slug du dossier')
             profile = safe_relative(meta['agent_profile'])
             if not str(profile).startswith('.github/agents/') or not str(profile).endswith('.agent.md'):
                 raise ValueError(f'{folder}: profil attendu sous .github/agents/*.agent.md')

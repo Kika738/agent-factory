@@ -55,6 +55,12 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
         self.assertEqual(next(e for e in entries if e['kind'] == 'applications')['gitlab_project_id'], 42)
         self.assertEqual(len(json.loads(generate(self.root).read_text())['items']), 2)
 
+    def test_slug_id_matches_folder_with_spaces_and_uppercase(self):
+        folder, _, _ = self.entry('migration-gate4-gward')
+        folder.rename(folder.parent / 'Migration Gate4 GWARD')
+        entries = read_entries(self.root)
+        self.assertEqual(entries[0]['id'], 'migration-gate4-gward')
+
     def test_public_build_excludes_private_names_and_resources(self):
         self.entry()
         folder, _, _ = self.entry('confidential', visibility='private')

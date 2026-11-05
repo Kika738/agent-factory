@@ -1,4 +1,10 @@
-name: modernize-java-api
+id: migration-iosw-gatape
+name: Migration IOSW GATAPE
 description: Solution package for modernizing a Java API.
+owner: Equipe de demonstration
 version: 0.1.0
-status: draft
+visibility: public
+category: Modernisation
+technologies: [Java]
+agent_profile: .github/agents/modernize-java-api.agent.md
+status: published
