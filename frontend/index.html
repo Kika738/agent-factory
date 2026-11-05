@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Catalogue des agents, applications et solutions.">
+  <title>Agent Factory</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Agent Factory, accueil">
+      <img src="assets/capgemini.svg" alt="Capgemini">
+      <span>Agent Factory</span>
+    </a>
+  </header>
+  <main>
+    <section class="catalog-header" aria-labelledby="page-title">
+      <p class="eyebrow">Espace de travail</p>
+      <h1 id="page-title">Catalogue</h1>
+      <p class="lede">Parcourez les agents, applications et solutions disponibles.</p>
+      <label class="search-label" for="catalog-search">Rechercher dans le catalogue</label>
+      <input id="catalog-search" type="search" placeholder="Nom ou description" autocomplete="off">
+    </section>
+    <section class="catalog-content" aria-live="polite">
+      <p id="catalog-status">Chargement du catalogue…</p>
+      <div id="catalog-list" class="catalog-list"></div>
+    </section>
+  </main>
+</body>
+</html>

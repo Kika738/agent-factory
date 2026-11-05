@@ -1,0 +1,3 @@
+name: soap-to-rest
+description: Agent to analyze and migrate SOAP services to REST.
+version: 0.1.0
