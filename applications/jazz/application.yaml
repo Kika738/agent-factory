@@ -1,0 +1,11 @@
+id: jazz
+name: Jazz (demonstration)
+description: Fiche statique de demonstration pour le package Jazz.
+owner: Equipe de demonstration
+version: 0.1.0
+visibility: public
+category: Demonstration
+technologies: []
+agent_profile: .github/agents/jazz.agent.md
+gitlab_project_id: 1
+status: published

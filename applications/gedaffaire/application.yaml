@@ -1,0 +1,11 @@
+id: gedaffaire
+name: Gedaffaire (demonstration)
+description: Fiche statique de demonstration pour le package Gedaffaire.
+owner: Equipe de demonstration
+version: 0.1.0
+visibility: public
+category: Demonstration
+technologies: []
+agent_profile: .github/agents/gedaffaire.agent.md
+gitlab_project_id: 1
+status: published

@@ -1,0 +1,11 @@
+id: optim
+name: Optim (demonstration)
+description: Fiche statique de demonstration pour le package Optim.
+owner: Equipe de demonstration
+version: 0.1.0
+visibility: public
+category: Demonstration
+technologies: []
+agent_profile: .github/agents/optim.agent.md
+gitlab_project_id: 1
+status: published

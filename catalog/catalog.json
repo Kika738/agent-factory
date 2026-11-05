@@ -1,3 +1,82 @@
 {
-  "items": []
+  "items": [
+    {
+      "id": "gedaffaire",
+      "name": "Gedaffaire (demonstration)",
+      "description": "Fiche statique de demonstration pour le package Gedaffaire.",
+      "owner": "Equipe de demonstration",
+      "version": "0.1.0",
+      "visibility": "public",
+      "category": "Demonstration",
+      "technologies": [],
+      "agent_profile": ".github/agents/gedaffaire.agent.md",
+      "gitlab_project_id": 1,
+      "status": "published",
+      "kind": "applications",
+      "source_path": "applications/gedaffaire"
+    },
+    {
+      "id": "gestion-commandes",
+      "name": "Gestion des commandes",
+      "description": "Exemple statique de catalogue pour une application de gestion des commandes.",
+      "owner": "Equipe de demonstration",
+      "version": "0.1.0",
+      "visibility": "public",
+      "category": "Operations",
+      "technologies": [
+        "REST",
+        "JSON"
+      ],
+      "agent_profile": ".github/agents/gestion-commandes.agent.md",
+      "gitlab_project_id": 1,
+      "status": "published",
+      "kind": "applications",
+      "source_path": "applications/gestion-commandes"
+    },
+    {
+      "id": "jazz",
+      "name": "Jazz (demonstration)",
+      "description": "Fiche statique de demonstration pour le package Jazz.",
+      "owner": "Equipe de demonstration",
+      "version": "0.1.0",
+      "visibility": "public",
+      "category": "Demonstration",
+      "technologies": [],
+      "agent_profile": ".github/agents/jazz.agent.md",
+      "gitlab_project_id": 1,
+      "status": "published",
+      "kind": "applications",
+      "source_path": "applications/jazz"
+    },
+    {
+      "id": "optim",
+      "name": "Optim (demonstration)",
+      "description": "Fiche statique de demonstration pour le package Optim.",
+      "owner": "Equipe de demonstration",
+      "version": "0.1.0",
+      "visibility": "public",
+      "category": "Demonstration",
+      "technologies": [],
+      "agent_profile": ".github/agents/optim.agent.md",
+      "gitlab_project_id": 1,
+      "status": "published",
+      "kind": "applications",
+      "source_path": "applications/optim"
+    },
+    {
+      "id": "vodca",
+      "name": "Facturation",
+      "description": "Fiche statique de demonstration pour l'application de facturation.",
+      "owner": "Equipe de demonstration",
+      "version": "0.1.0",
+      "visibility": "public",
+      "category": "Facturation",
+      "technologies": [],
+      "agent_profile": ".github/agents/facturation.agent.md",
+      "gitlab_project_id": 1,
+      "status": "published",
+      "kind": "applications",
+      "source_path": "applications/vodca"
+    }
+  ]
 }

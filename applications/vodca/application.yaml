@@ -1,4 +1,11 @@
-name: facturation
-description: Application package for billing.
+id: vodca
+name: Facturation
+description: Fiche statique de demonstration pour l'application de facturation.
+owner: Equipe de demonstration
 version: 0.1.0
-status: draft
+visibility: public
+category: Facturation
+technologies: []
+agent_profile: .github/agents/facturation.agent.md
+gitlab_project_id: 1
+status: published
