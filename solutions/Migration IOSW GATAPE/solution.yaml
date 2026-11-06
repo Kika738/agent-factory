@@ -6,5 +6,5 @@ version: 0.1.0
 visibility: public
 category: Modernisation
 technologies: [Java]
-agent_profile: .github/agents/modernize-java-api.agent.md
+agent_profile: .github/agents/gatape-migration.agent.md
 status: published
