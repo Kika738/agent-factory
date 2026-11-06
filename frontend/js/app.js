@@ -1,6 +1,7 @@
 'use strict';
 const $ = selector => document.querySelector(selector);
 const state = { data: null, kind: 'solutions', selected: null, selectedFile: null };
+const THEME_STORAGE_KEY = 'agent-factory-theme';
 let toastTimer;
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -13,6 +14,18 @@ function toast(message) {
   $('#toast').hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 4000);
+}
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $('#theme-toggle').setAttribute('aria-checked', String(theme === 'dark'));
+}
+function initializeTheme() {
+  let savedTheme;
+  try { savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY); }
+  catch { savedTheme = null; }
+  const prefersDark = typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  setTheme(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : prefersDark ? 'dark' : 'light');
 }
 function showMessage(title, text, isError = false) {
   const box = $('#message');
@@ -139,6 +152,13 @@ $('#copy-file').onclick = async () => {
 $('#close-detail').onclick = () => $('#detail-dialog').close();
 $('#guide-button').onclick = () => $('#guide-dialog').showModal();
 $('#close-guide').onclick = () => $('#guide-dialog').close();
+$('#theme-toggle').addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  setTheme(theme);
+  try { window.localStorage.setItem(THEME_STORAGE_KEY, theme); }
+  catch { /* Theme still applies for this page load. */ }
+});
+initializeTheme();
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 }

@@ -6,6 +6,7 @@
   <meta name="description" content="Catalogue interne des solutions et agents d’application pour GitHub Copilot.">
   <title>Agent Factory</title>
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/themes.css">
   <script src="js/vscode.js" defer></script>
   <script src="js/catalog.js" defer></script>
   <script src="js/app.js" defer></script>
@@ -14,7 +15,10 @@
   <header class="topbar">
     <a class="brand" href="./" aria-label="Agent Factory — accueil"><img src="assets/capgemini.svg" alt="Capgemini" width="40" height="40"><span>Agent Factory</span></a>
     <span class="topnote">Le savoir-faire des équipes, dans GitHub Copilot.</span>
-    <button class="text-button" id="guide-button">Comment ça marche ↗</button>
+    <div class="topbar-actions">
+      <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Thème sombre" title="Basculer le thème clair ou sombre"><span class="theme-toggle-track" aria-hidden="true"></span><span>Thème sombre</span></button>
+      <button class="text-button" id="guide-button">Comment ça marche ↗</button>
+    </div>
   </header>
   <main>
     <section class="hero">

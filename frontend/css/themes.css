@@ -1,0 +1,158 @@
+:root {
+  color-scheme: light;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 10px;
+  background: white;
+  color: var(--navy);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.theme-toggle-track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: #a7bac8;
+  transition: background-color .18s ease;
+}
+
+.theme-toggle-track::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+  content: "";
+  transition: transform .18s ease;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --blue: #68c4ed;
+  --cyan: #54c9e8;
+  --navy: #e4edf4;
+  --muted: #a9bdca;
+  --line: #344b5a;
+  --bg: #101c26;
+}
+
+html[data-theme="dark"] .topbar,
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .message,
+html[data-theme="dark"] dialog {
+  background: #172833;
+}
+
+html[data-theme="dark"] .integration {
+  background: #1c3645;
+  border-color: #315367;
+  color: #8bd1f0;
+}
+
+html[data-theme="dark"] .tabs span,
+html[data-theme="dark"] .icon,
+html[data-theme="dark"] .close {
+  background: #243b49;
+  color: #a7dafa;
+}
+
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] .theme-toggle {
+  background: #13232d;
+  color: var(--navy);
+}
+
+html[data-theme="dark"] .badge {
+  background: #1b3a4b;
+  color: #a8daf2;
+}
+
+html[data-theme="dark"] .tag {
+  background: #1b2e3a;
+  border-color: #334957;
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .card-bottom {
+  border-color: #344b5a;
+}
+
+html[data-theme="dark"] .message {
+  border-color: #40596a;
+}
+
+html[data-theme="dark"] .message.error {
+  border-color: #a95f5b;
+}
+
+html[data-theme="dark"] footer {
+  color: #9aafbd;
+}
+
+html[data-theme="dark"] .secondary {
+  background: #172833;
+}
+
+html[data-theme="dark"] .callout {
+  background: #1a3040;
+  border-color: #35566a;
+}
+
+html[data-theme="dark"] .readme {
+  background: #13232d;
+  color: #b7cbd7;
+}
+
+html[data-theme="dark"] .file-list {
+  background: #13232d;
+}
+
+html[data-theme="dark"] .file-list button {
+  color: #aec3d0;
+}
+
+html[data-theme="dark"] .file-list button.active {
+  background: #25465b;
+  color: #c8e8fb;
+}
+
+html[data-theme="dark"] .error-text {
+  color: #ff9a8d;
+}
+
+html[data-theme="dark"] .theme-toggle-track {
+  background: #1682b5;
+}
+
+html[data-theme="dark"] .theme-toggle-track::after {
+  transform: translateX(12px);
+}
+
+@media (max-width: 650px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
