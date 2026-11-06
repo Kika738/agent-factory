@@ -1,6 +1,11 @@
 id: new-agate
 name: New Agate
 description: Fiche de l'application New Agate, en attente de ses métadonnées de publication.
+owner: Application team (to be confirmed)
 version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/new-agate.agent.md
+gitlab_project_id: 679309
+status: published

@@ -1,4 +1,11 @@
 id: sibc
 name: SIBC
+description: Description to be completed for SIBC.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/sibc.agent.md
+gitlab_project_id: 448853
+status: published

@@ -1,4 +1,11 @@
 id: trad-axe10
 name: TRAD AXE10
+description: Description to be completed for TRAD AXE10.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/trad-axe10.agent.md
+gitlab_project_id: 216400
+status: published

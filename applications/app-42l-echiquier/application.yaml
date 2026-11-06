@@ -1,4 +1,11 @@
 id: app-42l-echiquier
 name: 42L-ECHIQUIER
+description: Description to be completed for 42L-ECHIQUIER.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/app-42l-echiquier.agent.md
+gitlab_project_id: 940409
+status: published

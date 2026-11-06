@@ -1,4 +1,11 @@
 id: tra-ca
 name: TRA CA
+description: Description to be completed for TRA CA.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/tra-ca.agent.md
+gitlab_project_id: 201000
+status: published

@@ -1,4 +1,11 @@
 id: marbela
 name: MARBELA
+description: Description to be completed for MARBELA.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/marbela.agent.md
+gitlab_project_id: 445950
+status: published

@@ -1,4 +1,11 @@
 id: carto-qs
 name: CARTO QS
+description: Description to be completed for CARTO QS.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/carto-qs.agent.md
+gitlab_project_id: 513749
+status: published

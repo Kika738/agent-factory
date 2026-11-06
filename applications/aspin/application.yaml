@@ -1,4 +1,11 @@
 id: aspin
 name: ASPIN
+description: Description to be completed for ASPIN.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/aspin.agent.md
+gitlab_project_id: 846211
+status: published

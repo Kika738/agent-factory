@@ -1,4 +1,11 @@
 id: gim
 name: GIM
+description: Description to be completed for GIM.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/gim.agent.md
+gitlab_project_id: 741426
+status: published

@@ -1,4 +1,11 @@
 id: ocapi
 name: OCAPI
+description: Description to be completed for OCAPI.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/ocapi.agent.md
+gitlab_project_id: 881688
+status: published

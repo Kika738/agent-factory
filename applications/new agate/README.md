@@ -1,3 +1,5 @@
 # New Agate
 
-Fiche de l'application New Agate, en attente de ses métadonnées de publication.
+Public application entry for New Agate.
+
+Application details and documentation to be completed.

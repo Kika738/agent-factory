@@ -1,4 +1,11 @@
 id: amon-tb
 name: Amon_TB
+description: Description to be completed for Amon_TB.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/amon-tb.agent.md
+gitlab_project_id: 359560
+status: published

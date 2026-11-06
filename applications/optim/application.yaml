@@ -7,5 +7,5 @@ visibility: public
 category: Demonstration
 technologies: []
 agent_profile: .github/agents/optim.agent.md
-gitlab_project_id: 1
+gitlab_project_id: 145310
 status: published

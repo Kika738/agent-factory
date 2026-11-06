@@ -1,4 +1,11 @@
 id: galion
 name: GALION
+description: Description to be completed for GALION.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/galion.agent.md
+gitlab_project_id: 664325
+status: published

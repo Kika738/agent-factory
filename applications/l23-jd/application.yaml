@@ -1,4 +1,11 @@
 id: l23-jd
 name: L23_JD
+description: Description to be completed for L23_JD.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/l23-jd.agent.md
+gitlab_project_id: 237102
+status: published

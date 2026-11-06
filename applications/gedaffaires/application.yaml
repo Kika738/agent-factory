@@ -1,4 +1,11 @@
 id: gedaffaires
 name: GEDAFFAIRES
+description: Description to be completed for GEDAFFAIRES.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/gedaffaires.agent.md
+gitlab_project_id: 783316
+status: published

@@ -1,4 +1,11 @@
 id: pames
 name: PAMES
+description: Description to be completed for PAMES.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/pames.agent.md
+gitlab_project_id: 487327
+status: published

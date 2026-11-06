@@ -1,4 +1,11 @@
 id: trap
 name: TRAP
+description: Description to be completed for TRAP.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/trap.agent.md
+gitlab_project_id: 682258
+status: published

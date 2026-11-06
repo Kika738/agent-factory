@@ -1,4 +1,11 @@
 id: mirabel-ts
 name: MIRABEL_TS
+description: Description to be completed for MIRABEL_TS.
+owner: Application team (to be confirmed)
+version: 0.1.0
 visibility: public
-status: draft
+category: General
+technologies: []
+agent_profile: .github/agents/mirabel-ts.agent.md
+gitlab_project_id: 451732
+status: published
