@@ -1,3 +1,3 @@
-# Gestion des commandes
+# New Agate
 
-Application package for the order-management domain.
+Fiche de l'application New Agate, en attente de ses métadonnées de publication.
