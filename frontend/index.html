@@ -75,7 +75,7 @@
   <dialog id="publish-dialog" aria-labelledby="publish-title">
     <button class="close" id="close-publish" aria-label="Fermer">×</button>
     <h2 id="publish-title">Publier un agent</h2>
-    <p class="small">Aucune connexion dans la vitrine : les deux étapes s’ouvrent dans GitHub, avec votre compte (SSO) et vos droits. Si la branche est protégée, GitHub propose une pull request. L’agent apparaît « En attente de revue » après la publication du site.</p>
+    <p class="small">Aucun fichier n’est modifié directement : la demande est une issue GitHub (compte SSO, lecture seule suffisante). Une pull request est créée automatiquement et un admin la relit avant fusion. L’agent apparaît ensuite « En attente de revue ».</p>
     <form id="publish-form" class="upload-form">
       <select id="pub-kind" aria-label="Type"><option value="applications">Agent d’application</option><option value="solutions">Solution partageable</option></select>
       <input id="pub-name" placeholder="Nom de l’agent" required>
@@ -86,10 +86,9 @@
       <input id="pub-version" placeholder="Version (0.1.0)">
       <input id="pub-gitlab" type="number" min="1" placeholder="ID projet GitLab (applications)">
       <p class="error-text" id="pub-error" role="status"></p>
-      <p class="small">Étape 1 : créer la fiche. Étape 2 : ajouter le dossier <code>.github/</code> (profil <code>.github/agents/*.agent.md</code>, skills) et un <code>README.md</code> dans le même dossier.</p>
+      <p class="small">Préparez un <code>.zip</code> contenant <code>.github/agents/&lt;nom&gt;.agent.md</code> (et skills) et un <code>README.md</code>. Vous le joindrez à la demande.</p>
       <div class="actions">
-        <a class="primary" id="pub-step1" target="_blank" rel="noopener" aria-disabled="true">1. Créer la fiche ↗</a>
-        <a class="secondary" id="pub-step2" target="_blank" rel="noopener" aria-disabled="true">2. Ajouter les fichiers ↗</a>
+        <a class="primary" id="pub-request" target="_blank" rel="noopener" aria-disabled="true">Envoyer la demande ↗</a>
       </div>
     </form>
   </dialog>

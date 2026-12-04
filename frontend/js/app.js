@@ -231,25 +231,16 @@ function publishLinks() {
   if (error) return null;
   const technologies = value('#pub-technologies').split(',').map(t => t.trim()).filter(Boolean);
   const gitlab = Number(value('#pub-gitlab'));
-  const lines = [`id: ${id}`, `name: ${JSON.stringify(value('#pub-name'))}`,
-    `description: ${JSON.stringify(value('#pub-description'))}`, `owner: ${JSON.stringify(value('#pub-owner'))}`,
-    `version: ${version}`, 'visibility: public', `category: ${JSON.stringify(value('#pub-category'))}`,
-    `technologies: ${JSON.stringify(technologies)}`, `agent_profile: .github/agents/${id}.agent.md`,
-    'status: published', 'review_status: pending'];
-  if (kind === 'applications') lines.push(`gitlab_project_id: ${Number.isInteger(gitlab) && gitlab > 0 ? gitlab : 1}`);
-  const branch = encodeURIComponent(state.data.branch || 'main');
-  const folder = `${kind}/${id}`;
-  const filename = kind === 'solutions' ? 'solution.yaml' : 'application.yaml';
-  return {
-    step1: `${state.repo}/new/${branch}/${folder}?filename=${filename}&value=${encodeURIComponent(lines.join('\n') + '\n')}`,
-    step2: `${state.repo}/upload/${branch}/${folder}`
-  };
+  const meta = { kind, id, name: value('#pub-name'), description: value('#pub-description'), owner: value('#pub-owner'),
+    category: value('#pub-category'), technologies, version, gitlab_project_id: Number.isInteger(gitlab) && gitlab > 0 ? gitlab : 1 };
+  const body = `<!-- agent-hub-publication -->\n**Demande de publication : ${id}**\n\n\`\`\`json\n${JSON.stringify(meta, null, 2)}\n\`\`\`\n\n` +
+    'Glissez ici le fichier .zip de l’agent (dossier `.github/` + `README.md`), puis validez la demande.\n';
+  return `${state.repo}/issues/new?title=${encodeURIComponent(`[Publication] ${meta.name}`)}&body=${encodeURIComponent(body)}`;
 }
 function updatePublish() {
-  const links = publishLinks();
+  const link = publishLinks();
   if (!$('#pub-name').value.trim()) $('#pub-error').textContent = '';
-  setLink($('#pub-step1'), links?.step1);
-  setLink($('#pub-step2'), links?.step2);
+  setLink($('#pub-request'), link);
 }
 $('#upload-button').onclick = () => { $('#publish-form').reset(); $('#pub-error').textContent = ''; updatePublish(); $('#publish-dialog').showModal(); };
 $('#close-publish').onclick = () => $('#publish-dialog').close();

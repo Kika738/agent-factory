@@ -1,0 +1,60 @@
+name: Demande de publication
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  create-pr:
+    if: contains(github.event.issue.body, '<!-- agent-hub-publication -->')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Créer le dossier de l'agent
+        id: build
+        run: |
+          set +e
+          out=$(python scripts/issue_to_pr.py "$GITHUB_EVENT_PATH" 2>err.txt)
+          code=$?
+          if [ $code -ne 0 ]; then
+            echo "error<<EOF" >> "$GITHUB_OUTPUT"; cat err.txt >> "$GITHUB_OUTPUT"; echo "EOF" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+          pip install -r requirements.txt >/dev/null 2>&1 || true
+          python scripts/validate_catalog.py 2> err.txt
+          if [ $? -ne 0 ]; then
+            echo "error<<EOF" >> "$GITHUB_OUTPUT"; cat err.txt >> "$GITHUB_OUTPUT"; echo "EOF" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Ouvrir la pull request
+        if: steps.build.outputs.error == '' && steps.build.outputs.path != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          ENTRY: ${{ steps.build.outputs.path }}
+        run: |
+          branch="publication/issue-$ISSUE"
+          git config user.name "agent-hub[bot]"
+          git config user.email "agent-hub@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add "$ENTRY"
+          git commit -m "Publier $ENTRY (demande #$ISSUE)"
+          git push origin "$branch"
+          gh pr create --base "${{ github.event.repository.default_branch }}" --head "$branch" \
+            --title "Publier $ENTRY" --body "Demande #$ISSUE. À relire par un admin avant fusion. L'agent est « En attente de revue »."
+          gh issue comment "$ISSUE" --body "Pull request créée. Un admin va la relire."
+      - name: Signaler l'erreur
+        if: steps.build.outputs.error != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          ERR: ${{ steps.build.outputs.error }}
+        run: gh issue comment "$ISSUE" --body "La demande est refusée : $ERR"
