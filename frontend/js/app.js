@@ -137,8 +137,14 @@ function openDetail(item) {
     $('#detail-metadata').after(warning);
   }
   renderReviews(item);
-  $('#download').href = item.download;
-  $('#download').download = item.download.split('/').pop();
+  if (item.download) {
+    $('#download').href = item.download;
+    $('#download').download = item.download.split('/').pop();
+  } else {
+    const bundle = new Blob([JSON.stringify(item.files, null, 2)], { type: 'application/json' });
+    $('#download').href = URL.createObjectURL(bundle);
+    $('#download').download = `${item.id}-fichiers.json`;
+  }
   $('#vscode-panel').hidden = true;
   $('#local-folder').value = '';
   $('#path-error').textContent = '';
@@ -204,49 +210,70 @@ async function load() {
   const response = await fetch('data/catalog.json', { cache: 'no-cache' });
   if (!response.ok) throw new Error(`Catalogue indisponible (HTTP ${response.status}).`);
   state.data = AgentCatalog.validate(await response.json());
+  state.data.items.push(...localSubmissions());
   document.title = state.data.title || 'Agent Hub';
   for (const kind of ['solutions', 'applications']) {
     $(`#${kind}-count`).textContent = state.data.items.filter(item => item.kind === kind).length;
   }
   $('#audience').textContent = state.data.audience === 'public' ? 'Catalogue public' : 'Catalogue interne · accès à contrôler';
-  state.repo = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(state.data.repository_url || '') ?
-    state.data.repository_url : null;
-  $('#upload-button').hidden = !state.repo;
   const category = $('#category').value;
   categories();
   $('#category').value = category;
   render();
 }
-function publishLinks() {
+const SUBMISSIONS_KEY = 'agent-hub-submissions';
+function localSubmissions() {
+  try { return JSON.parse(window.localStorage.getItem(SUBMISSIONS_KEY) || '[]'); }
+  catch { return []; }
+}
+function saveSubmissions(list) { window.localStorage.setItem(SUBMISSIONS_KEY, JSON.stringify(list)); }
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ path: file.name.endsWith('.agent.md') ? `.github/agents/${file.name}` : file.name, content: String(reader.result), size: file.size });
+    reader.onerror = () => reject(new Error(`Lecture impossible : ${file.name}`));
+    reader.readAsText(file);
+  });
+}
+async function buildSubmission() {
   const value = id => $(id).value.trim();
-  const kind = $('#pub-kind').value;
   const id = value('#pub-name').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const version = value('#pub-version') || '0.1.0';
-  let error = '';
-  if (!['#pub-name', '#pub-description', '#pub-owner', '#pub-category'].every(field => value(field))) error = 'Renseignez le nom, la description, le propriétaire et la catégorie.';
-  else if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id)) error = 'Le nom doit commencer par une lettre.';
-  else if (!/^\d+\.\d+\.\d+$/.test(version)) error = 'Version attendue : MAJEUR.MINEUR.CORRECTIF.';
-  else if (state.data.items.some(item => item.id === id)) error = `Un agent « ${id} » existe déjà.`;
-  $('#pub-error').textContent = error;
-  if (error) return null;
-  const technologies = value('#pub-technologies').split(',').map(t => t.trim()).filter(Boolean);
+  const files = [...$('#pub-files').files];
+  if (!['#pub-name', '#pub-description', '#pub-owner', '#pub-category'].every(field => value(field))) return 'Renseignez le nom, la description, le propriétaire et la catégorie.';
+  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id)) return 'Le nom doit commencer par une lettre.';
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return 'Version attendue : MAJEUR.MINEUR.CORRECTIF.';
+  if (state.data.items.some(item => item.id === id)) return `Un agent « ${id} » existe déjà.`;
+  if (!files.length) return 'Ajoutez au moins le fichier de l’agent (.agent.md).';
+  if (files.some(file => file.size > 200 * 1024)) return 'Chaque fichier doit faire moins de 200 Ko.';
+  const stored = await Promise.all(files.map(readFile));
+  const readme = stored.find(file => /readme\.md$/i.test(file.path));
+  const profile = stored.find(file => file.path.endsWith('.agent.md'));
   const gitlab = Number(value('#pub-gitlab'));
-  const meta = { kind, id, name: value('#pub-name'), description: value('#pub-description'), owner: value('#pub-owner'),
-    category: value('#pub-category'), technologies, version, gitlab_project_id: Number.isInteger(gitlab) && gitlab > 0 ? gitlab : 1 };
-  const body = `<!-- agent-hub-publication -->\n**Demande de publication : ${id}**\n\n\`\`\`json\n${JSON.stringify(meta, null, 2)}\n\`\`\`\n\n` +
-    'Glissez ici le fichier .zip de l’agent (dossier `.github/` + `README.md`), puis validez la demande.\n';
-  return `${state.repo}/issues/new?title=${encodeURIComponent(`[Publication] ${meta.name}`)}&body=${encodeURIComponent(body)}`;
+  const kind = $('#pub-kind').value;
+  return { id, name: value('#pub-name'), description: value('#pub-description'), owner: value('#pub-owner'), version,
+    visibility: 'public', category: value('#pub-category'), status: 'published', review_status: 'pending', kind, local: true,
+    technologies: value('#pub-technologies').split(',').map(t => t.trim()).filter(Boolean),
+    agent_profile: profile?.path || stored[0].path, source_path: `${kind}/${id}`, reviews: [], download: null,
+    readme: readme?.content || value('#pub-description'), files: stored,
+    ...(kind === 'applications' ? { gitlab_project_id: Number.isInteger(gitlab) && gitlab > 0 ? gitlab : 1 } : {}) };
 }
-function updatePublish() {
-  const link = publishLinks();
-  if (!$('#pub-name').value.trim()) $('#pub-error').textContent = '';
-  setLink($('#pub-request'), link);
-}
-$('#upload-button').onclick = () => { $('#publish-form').reset(); $('#pub-error').textContent = ''; updatePublish(); $('#publish-dialog').showModal(); };
+$('#upload-button').onclick = () => { $('#publish-form').reset(); $('#pub-error').textContent = ''; $('#publish-dialog').showModal(); };
 $('#close-publish').onclick = () => $('#publish-dialog').close();
-$('#publish-form').addEventListener('input', updatePublish);
-$('#publish-form').addEventListener('change', updatePublish);
-async function start() {
+$('#publish-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  let result;
+  try { result = await buildSubmission(); }
+  catch (error) { result = error.message; }
+  if (typeof result === 'string') { $('#pub-error').textContent = result; return; }
+  try { saveSubmissions([...localSubmissions(), result]); }
+  catch { $('#pub-error').textContent = 'Stockage local plein : réduisez la taille des fichiers.'; return; }
+  $('#publish-dialog').close();
+  await load();
+  state.kind = result.kind;
+  render();
+  toast(`« ${result.name} » publié, en attente de revue.`);
+});async function start() {
   try { await load(); }
   catch (error) {
     $('#result-count').textContent = 'Catalogue indisponible';

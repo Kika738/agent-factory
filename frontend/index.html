@@ -18,7 +18,7 @@
     <span class="topnote">Le savoir-faire des équipes, dans GitHub Copilot.</span>
     <div class="topbar-actions">
       <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Thème sombre" title="Basculer le thème clair ou sombre"><span class="theme-toggle-track" aria-hidden="true"></span><span>Thème sombre</span></button>
-      <button class="text-button" id="upload-button" hidden>Publier un agent +</button>
+      <button class="text-button" id="upload-button">Publier un agent +</button>
       <button class="text-button" id="guide-button">Comment ça marche ↗</button>
     </div>
   </header>
@@ -75,7 +75,7 @@
   <dialog id="publish-dialog" aria-labelledby="publish-title">
     <button class="close" id="close-publish" aria-label="Fermer">×</button>
     <h2 id="publish-title">Publier un agent</h2>
-    <p class="small">Aucun fichier n’est modifié directement : la demande est une issue GitHub (compte SSO, lecture seule suffisante). Une pull request est créée automatiquement et un admin la relit avant fusion. L’agent apparaît ensuite « En attente de revue ».</p>
+    <p class="small">Publication directe dans la vitrine, sans quitter la page. L’agent apparaît tout de suite « En attente de revue » (non vérifié). Démo : il est conservé dans ce navigateur ; le stockage dans le dépôt d’entreprise passera par une pull request.</p>
     <form id="publish-form" class="upload-form">
       <select id="pub-kind" aria-label="Type"><option value="applications">Agent d’application</option><option value="solutions">Solution partageable</option></select>
       <input id="pub-name" placeholder="Nom de l’agent" required>
@@ -85,10 +85,11 @@
       <input id="pub-technologies" placeholder="Technologies, séparées par des virgules">
       <input id="pub-version" placeholder="Version (0.1.0)">
       <input id="pub-gitlab" type="number" min="1" placeholder="ID projet GitLab (applications)">
+      <label class="small" for="pub-files">Fichiers de l’agent : profil <code>.agent.md</code>, skills, <code>README.md</code> (200 Ko max chacun)</label>
+      <input id="pub-files" type="file" multiple accept=".md,.yaml,.yml,.json,.txt">
       <p class="error-text" id="pub-error" role="status"></p>
-      <p class="small">Préparez un <code>.zip</code> contenant <code>.github/agents/&lt;nom&gt;.agent.md</code> (et skills) et un <code>README.md</code>. Vous le joindrez à la demande.</p>
       <div class="actions">
-        <a class="primary" id="pub-request" target="_blank" rel="noopener" aria-disabled="true">Envoyer la demande ↗</a>
+        <button class="primary" type="submit">Publier</button>
       </div>
     </form>
   </dialog>

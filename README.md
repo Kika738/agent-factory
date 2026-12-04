@@ -45,9 +45,9 @@ Ouvrir <http://localhost:8000>. Ne pas ouvrir index.html par double-clic : le fr
 
 ## Statuts, avis et revue
 
-Le site est en **consultation seule** : aucune connexion dans la vitrine, aucun fichier n’est modifié depuis le navigateur. Le bouton **Publier un agent** ouvre une **issue** GitHub pré-remplie (lecture seule suffisante, compte SSO). Le workflow `publication-request.yml` crée alors une **pull request** ; seuls les admins (écriture) la fusionnent.
+Aucune connexion dans la vitrine pour l’instant.
 
-- **Publier un agent** : l’utilisateur remplit le formulaire et joint un `.zip` (`.github/agents/<id>.agent.md`, skills, `README.md`) à l’issue. Le workflow (`scripts/issue_to_pr.py`) génère la fiche avec `review_status: pending`, extrait l’archive en refusant les chemins dangereux, valide le catalogue puis ouvre la PR, ou commente l’erreur sur l’issue. Une fois fusionné, l’agent apparaît **En attente de revue** avec un avertissement « non vérifié ». Prérequis : Issues activées, et dans Settings > Actions autoriser « Allow GitHub Actions to create pull requests ».
+- **Publier un agent** (démo) : le formulaire de la page reçoit les métadonnées et les fichiers (`.agent.md`, skills, `README.md`). L’agent apparaît aussitôt **En attente de revue**, avec un avertissement « non vérifié », et reste cherchable par contenu. Il est conservé dans le `localStorage` du navigateur, donc visible uniquement par son auteur. En production, la même fonction `submit` enverra l’agent à un service qui ouvre une pull request (admins en écriture, utilisateurs en lecture seule) ; ce service reste à construire avec l’équipe du dépôt d’entreprise.
 - **Avis** : tout fichier `reviews/<id>/*.json` (`author`, `rating` de 1 à 5, `comment`, `date`) est affiché sur la fiche ; la moyenne s’affiche sur la carte.
 - **Verdict expert** : seuls les logins listés dans `experts` de `site.yaml` peuvent rendre un verdict (`verdict: validated` ou `needs_work`) ; celui des autres comptes est ignoré au build.
 
