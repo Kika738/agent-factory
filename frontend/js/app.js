@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 const $ = selector => document.querySelector(selector);
 const state = { data: null, kind: 'solutions', selected: null, selectedFile: null };
 const THEME_STORAGE_KEY = 'agent-factory-theme';
@@ -204,7 +204,7 @@ async function load() {
   const response = await fetch('data/catalog.json', { cache: 'no-cache' });
   if (!response.ok) throw new Error(`Catalogue indisponible (HTTP ${response.status}).`);
   state.data = AgentCatalog.validate(await response.json());
-  document.title = state.data.title || 'Agent Factory';
+  document.title = state.data.title || 'Agent Hub';
   for (const kind of ['solutions', 'applications']) {
     $(`#${kind}-count`).textContent = state.data.items.filter(item => item.kind === kind).length;
   }

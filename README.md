@@ -1,4 +1,4 @@
-# Agent Factory — code du MVP
+﻿# Agent Hub — code du MVP
 
 Portail de découverte des **solutions partageables** et des **agents personnalisés d’application**, utilisables avec GitHub Copilot. Interface française, palette bleue et logo Capgemini, sans tableau de bord d’administration.
 
@@ -70,7 +70,7 @@ Le site est en **consultation seule** : aucune connexion dans la vitrine. Le bou
 Dans `site.yaml`, renseigner l’URL du vrai dépôt, sans suffixe `.git` :
 
 ```yaml
-title: Agent Factory
+title: Agent Hub
 repository_url: https://github.com/VOTRE-COMPTE/agent-factory
 ```
 

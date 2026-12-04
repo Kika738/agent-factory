@@ -1,8 +1,9 @@
-"""Validation et génération du catalogue, sans accès réseau."""
+﻿"""Validation et génération du catalogue, sans accès réseau."""
 import argparse
 import json
 import re
 import shutil
+import time
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -223,11 +224,15 @@ def build(root=ROOT, audience='public'):
                 content = None
             record['files'].append({'path': relative, 'content': content, 'size': len(raw)})
         records.append(record)
-    payload = {'title': config.get('title', 'Agent Factory'), 'repository_url': url,
+    payload = {'title': config.get('title', 'Agent Hub'), 'repository_url': url,
                'branch': config.get('branch', 'main'), 'experts': experts,
                'status_labels': STATUS_LABELS, 'audience': audience, 'items': records}
     (data_dir / 'catalog.json').write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
     (dist / '.nojekyll').touch()
+    stamp = str(int(time.time()))
+    index = dist / 'index.html'
+    index.write_text(re.sub(r'((?:src|href)="(?:js|css)/[^"?]+\.(?:js|css))"', rf'\1?v={stamp}"',
+                            index.read_text(encoding='utf-8')), encoding='utf-8')
     return dist
 
 
