@@ -9,6 +9,8 @@ from pathlib import Path, PurePosixPath
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+STATUS_LABELS = {'pending': 'En attente de revue', 'validated': 'Validé', 'needs_work': 'À améliorer',
+                 'published': 'Publié'}
 
 
 def load_yaml(path):
@@ -92,36 +94,69 @@ def read_entries(root=ROOT):
                 raise ValueError(f'{folder}: status doit être draft ou published')
             if status == 'draft':
                 continue
-            paths = list(files_in(folder))
-            validate_schema(meta, schema)
-            if meta['id'] != folder_id(folder.name):
-                raise ValueError(f'{folder}: id différent du slug du dossier')
-            profile = safe_relative(meta['agent_profile'])
-            if not str(profile).startswith('.github/agents/') or not str(profile).endswith('.agent.md'):
-                raise ValueError(f'{folder}: profil attendu sous .github/agents/*.agent.md')
-            if not (folder / str(profile)).is_file() or not (folder / 'README.md').is_file():
-                raise ValueError(f'{folder}: profil ou README manquant')
-            for path in paths:
-                relative = path.relative_to(folder).as_posix()
-                if path.suffix.lower() == '.md':
-                    text = path.read_text(encoding='utf-8')
-                    for target in re.findall(r'\]\(([^\s)]+)\)', text):
-                        if target.startswith(('https://', 'http://', '#', 'mailto:')):
-                            continue
-                        target = target.split('#')[0]
-                        resolved = (path.parent / target).resolve()
-                        if not resolved.is_relative_to(folder.resolve()) or not resolved.exists():
-                            raise ValueError(f'{path}: référence locale invalide {target}')
-                if path.name == 'SKILL.md':
-                    parts = path.read_text(encoding='utf-8').split('---', 2)
-                    if len(parts) != 3 or parts[0].strip():
-                        raise ValueError(f'{path}: frontmatter YAML manquant')
-                    skill = yaml.safe_load(parts[1])
-                    if not isinstance(skill, dict) or not skill.get('description') or skill.get('name') != path.parent.name:
-                        raise ValueError(f'{path}: nom ou description du skill invalide')
+            try:
+                paths = validate_entry(folder, meta, schema)
+            except ValueError as error:
+                if meta.get('review_status') == 'pending':
+                    print(f'Soumission ignorée ({folder.name}) : {error}')
+                    continue
+                raise
             entries.append({**meta, 'kind': kind, 'source_path': f'{kind}/{folder.name}',
                             '_folder': folder, '_files': paths})
     return entries
+
+
+def validate_entry(folder, meta, schema):
+    paths = list(files_in(folder))
+    validate_schema(meta, schema)
+    if meta['id'] != folder_id(folder.name):
+        raise ValueError(f'{folder}: id différent du slug du dossier')
+    profile = safe_relative(meta['agent_profile'])
+    if not str(profile).startswith('.github/agents/') or not str(profile).endswith('.agent.md'):
+        raise ValueError(f'{folder}: profil attendu sous .github/agents/*.agent.md')
+    if not (folder / str(profile)).is_file() or not (folder / 'README.md').is_file():
+        raise ValueError(f'{folder}: profil ou README manquant')
+    for path in paths:
+        if path.suffix.lower() == '.md':
+            text = path.read_text(encoding='utf-8')
+            for target in re.findall(r'\]\(([^\s)]+)\)', text):
+                if target.startswith(('https://', 'http://', '#', 'mailto:')):
+                    continue
+                target = target.split('#')[0]
+                resolved = (path.parent / target).resolve()
+                if not resolved.is_relative_to(folder.resolve()) or not resolved.exists():
+                    raise ValueError(f'{path}: référence locale invalide {target}')
+        if path.name == 'SKILL.md':
+            parts = path.read_text(encoding='utf-8').split('---', 2)
+            if len(parts) != 3 or parts[0].strip():
+                raise ValueError(f'{path}: frontmatter YAML manquant')
+            skill = yaml.safe_load(parts[1])
+            if not isinstance(skill, dict) or not skill.get('description') or skill.get('name') != path.parent.name:
+                raise ValueError(f'{path}: nom ou description du skill invalide')
+    return paths
+
+
+def read_reviews(root=ROOT, experts=()):
+    """Avis déposés par le site sous reviews/<id>/*.json ; seuls les experts déclarés rendent un verdict."""
+    result = {}
+    base = root / 'reviews'
+    if not base.is_dir():
+        return result
+    for path in sorted(base.glob('*/*.json')):
+        try:
+            raw = json.loads(path.read_text(encoding='utf-8'))
+            rating = raw.get('rating')
+            if rating is not None and (type(rating) is not int or not 1 <= rating <= 5):
+                rating = None
+            login = str(raw.get('author', '')).strip()[:60] or 'Anonyme'
+            expert = login in experts
+            verdict = raw.get('verdict') if expert and raw.get('verdict') in ('validated', 'needs_work') else None
+            result.setdefault(path.parent.name, []).append({
+                'author': login, 'expert': expert, 'rating': rating, 'verdict': verdict,
+                'comment': str(raw.get('comment', ''))[:2000], 'date': str(raw.get('date', ''))[:30]})
+        except (ValueError, AttributeError):
+            continue
+    return result
 
 
 def selected_entries(root=ROOT, audience='public'):
@@ -167,9 +202,15 @@ def build(root=ROOT, audience='public'):
     shutil.copytree(root / 'frontend', dist)
     data_dir = dist / 'data'
     data_dir.mkdir()
+    experts = [str(e) for e in config.get('experts') or []]
+    reviews = read_reviews(root, experts)
     records = []
     for entry in entries:
         record = public_record(entry)
+        entry_reviews = reviews.get(entry['id'], [])
+        verdicts = [r['verdict'] for r in entry_reviews if r['verdict']]
+        record['review_status'] = verdicts[-1] if verdicts else entry.get('review_status', 'published')
+        record['reviews'] = entry_reviews
         record['download'] = 'downloads/' + package(entry, dist / 'downloads')
         record['readme'] = (entry['_folder'] / 'README.md').read_text(encoding='utf-8')
         record['files'] = []
@@ -183,7 +224,8 @@ def build(root=ROOT, audience='public'):
             record['files'].append({'path': relative, 'content': content, 'size': len(raw)})
         records.append(record)
     payload = {'title': config.get('title', 'Agent Factory'), 'repository_url': url,
-               'audience': audience, 'items': records}
+               'branch': config.get('branch', 'main'), 'experts': experts,
+               'status_labels': STATUS_LABELS, 'audience': audience, 'items': records}
     (data_dir / 'catalog.json').write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
     (dist / '.nojekyll').touch()
     return dist

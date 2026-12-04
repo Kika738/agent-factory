@@ -7,8 +7,10 @@
   <title>Agent Factory</title>
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/themes.css">
+  <link rel="stylesheet" href="css/demo.css">
   <script src="js/vscode.js" defer></script>
   <script src="js/catalog.js" defer></script>
+  <script src="js/github.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -17,6 +19,8 @@
     <span class="topnote">Le savoir-faire des équipes, dans GitHub Copilot.</span>
     <div class="topbar-actions">
       <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Thème sombre" title="Basculer le thème clair ou sombre"><span class="theme-toggle-track" aria-hidden="true"></span><span>Thème sombre</span></button>
+      <button class="text-button" id="connect-button" hidden>Se connecter à GitHub</button>
+      <button class="text-button" id="upload-button" hidden>Déposer un agent +</button>
       <button class="text-button" id="guide-button">Comment ça marche ↗</button>
     </div>
   </header>
@@ -63,7 +67,49 @@
       <p class="small">Les liens ouvrent VS Code après accord du navigateur. Ils ne lancent aucun agent. Le chemin local doit déjà exister.</p>
     </section>
     <section><h3>Description de l’application ou de la solution</h3><pre id="readme" class="readme"></pre></section>
+    <section id="review-section" hidden>
+      <h3>Pertinence et revue</h3>
+      <p id="review-summary" class="small"></p>
+      <div id="review-list" class="review-list"></div>
+      <form id="review-form" class="review-form">
+        <select id="review-rating" aria-label="Note"><option value="">Note (facultative)</option><option value="5">★★★★★ — Très pertinent</option><option value="4">★★★★ — Pertinent</option><option value="3">★★★ — Moyen</option><option value="2">★★ — Peu pertinent</option><option value="1">★ — Non pertinent</option></select>
+        <select id="review-verdict" aria-label="Verdict expert" hidden><option value="">Verdict expert (facultatif)</option><option value="validated">Valider l’agent</option><option value="needs_work">À améliorer</option></select>
+        <textarea id="review-comment" rows="3" placeholder="Commentaire : cas d’usage, qualité des instructions, limites…"></textarea>
+        <p class="error-text" id="review-error" role="status"></p>
+        <button class="primary" type="submit">Publier l’avis</button>
+      </form>
+    </section>
     <section><h3>Fichiers et ressources</h3><div class="file-browser"><div class="file-list" id="files"></div><div class="file-preview"><div class="file-header"><span id="file-path"></span><button class="text-button" id="copy-file">Copier</button></div><pre id="file-content"></pre></div></div></section>
+  </dialog>
+  <dialog id="connect-dialog" aria-labelledby="connect-title">
+    <button class="close" id="close-connect" aria-label="Fermer la connexion">×</button>
+    <h2 id="connect-title">Connexion à GitHub</h2>
+    <p class="small">Le dépôt et les avis sont enregistrés dans le dépôt GitHub du catalogue avec votre identité. Créez un jeton personnel (fine-grained) limité à ce dépôt, avec la permission <strong>Contents : Read and write</strong>. Il reste dans cet onglet (sessionStorage) et n’est envoyé qu’à api.github.com.</p>
+    <form id="connect-form" class="upload-form">
+      <input id="connect-token" type="password" placeholder="github_pat_…" autocomplete="off" required>
+      <p class="error-text" id="connect-error" role="status"></p>
+      <button class="primary" type="submit">Se connecter</button>
+    </form>
+  </dialog>
+  <dialog id="upload-dialog" aria-labelledby="upload-title">
+    <button class="close" id="close-upload" aria-label="Fermer le dépôt">×</button>
+    <h2 id="upload-title">Déposer un agent</h2>
+    <p class="small">L’agent sera visible avec le statut « En attente de revue » après la prochaine publication du site (1 à 2 minutes).</p>
+    <form id="upload-form" class="upload-form">
+      <select id="up-kind" aria-label="Type"><option value="applications">Agent d’application</option><option value="solutions">Solution partageable</option></select>
+      <input id="up-name" placeholder="Nom de l’agent" required>
+      <textarea id="up-description" rows="2" placeholder="Description" required></textarea>
+      <input id="up-owner" placeholder="Équipe ou propriétaire" required>
+      <input id="up-category" placeholder="Catégorie (ex. Modernisation)" required>
+      <input id="up-technologies" placeholder="Technologies, séparées par des virgules">
+      <input id="up-version" placeholder="Version (0.1.0)">
+      <input id="up-gitlab" type="number" min="1" placeholder="ID projet GitLab (applications)">
+      <label class="small">Dossier de l’agent (contenant .github/) ou fichiers <code>*.agent.md</code>, skills…
+        <input id="up-files" type="file" multiple webkitdirectory></label>
+      <label class="small">ou sélection de fichiers individuels <input id="up-files-single" type="file" multiple></label>
+      <p class="error-text" id="upload-error" role="status"></p>
+      <button class="primary" type="submit">Déposer l’agent</button>
+    </form>
   </dialog>
   <dialog id="guide-dialog" aria-labelledby="guide-title"><button class="close" id="close-guide" aria-label="Fermer le guide">×</button><h2 id="guide-title">Du catalogue à votre éditeur</h2><ol class="guide"><li><strong>Choisir une solution ou une application.</strong><p>La fiche décrit son rôle, sa version et les ressources disponibles.</p></li><li><strong>Ouvrir le dépôt dans VS Code.</strong><p>Si le dépôt est configuré, le lien demande à VS Code de le cloner. VS Code peut demander votre connexion GitHub et le dossier de destination.</p></li><li><strong>Ouvrir le sous-dossier indiqué.</strong><p>Chaque entrée possède son propre dossier .github avec son agent, ses skills et ses assets.</p></li><li><strong>Utiliser GitHub Copilot.</strong><p>Pour travailler sur une application GitLab locale, fusionnez les ressources .github de l’entrée choisie avec celles du projet, puis sélectionnez l’agent dans Copilot Chat.</p></li></ol><p class="small">GitHub Pages seul n’installe pas automatiquement un dossier dans un projet local. Le clonage récupère le dépôt complet et n’active pas automatiquement le profil Copilot.</p></dialog>
   <div class="toast" id="toast" role="status" hidden></div>

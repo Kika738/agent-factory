@@ -43,6 +43,16 @@ python -m http.server 8000 --directory dist
 
 Ouvrir <http://localhost:8000>. Ne pas ouvrir index.html par double-clic : le frontend charge le catalogue JSON via HTTP.
 
+## Dépôt, avis et revue (100 % GitHub)
+
+Aucun serveur : le navigateur écrit directement dans le dépôt GitHub via son API, puis le workflow `deploy-pages.yml` republie le site.
+
+- **Se connecter à GitHub** : jeton personnel *fine-grained* limité au dépôt, permission **Contents : Read and write**. Il reste dans l’onglet (sessionStorage) et n’est envoyé qu’à `api.github.com`.
+- **Déposer un agent** : le formulaire crée en un seul commit `applications/<id>/` ou `solutions/<id>/` avec `review_status: pending`. Après la publication (1 à 2 min), l’agent apparaît avec le statut **En attente de revue** et un avertissement. Un dépôt invalide est ignoré par le build (message dans les logs) sans bloquer le site.
+- **Avis** : note 1–5 et commentaire, enregistrés dans `reviews/<id>/*.json` ; la moyenne s’affiche sur la carte.
+- **Verdict expert** : seuls les logins listés dans `experts` de `site.yaml` peuvent rendre un verdict (**Validé** / **À améliorer**) ; les verdicts d’autres comptes sont ignorés au build. `branch` définit la branche cible (par défaut `main`).
+- **Dépôt d’entreprise** : renseigner son URL dans `repository_url` ; les utilisateurs doivent avoir un accès en écriture. Si la branche est protégée, les commits directs seront refusés : adapter alors `commitFiles` pour passer par une branche et une pull request.
+
 ## Organisation
 
 | Dossier | Rôle |

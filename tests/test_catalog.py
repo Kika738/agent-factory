@@ -80,6 +80,26 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
         self.assertFalse((output / 'downloads').exists())
         self.assertNotIn('private-entry', (output / 'data/catalog.json').read_text())
 
+    def test_pending_submission_and_expert_only_verdicts(self):
+        folder, path, meta = self.entry('submitted')
+        path.write_text(yaml.safe_dump({**meta, 'review_status': 'pending'}))
+        (self.root / 'site.yaml').write_text('title: T\nrepository_url: ""\nexperts: [alice]\n')
+        reviews = self.root / 'reviews' / 'submitted'
+        reviews.mkdir(parents=True)
+        (reviews / 'a.json').write_text(json.dumps({'author': 'bob', 'rating': 4, 'verdict': 'validated', 'comment': 'ok'}))
+        item = json.loads((build(self.root) / 'data/catalog.json').read_text())['items'][0]
+        self.assertEqual(item['review_status'], 'pending')
+        self.assertIsNone(item['reviews'][0]['verdict'])
+        (reviews / 'b.json').write_text(json.dumps({'author': 'alice', 'verdict': 'needs_work'}))
+        item = json.loads((build(self.root) / 'data/catalog.json').read_text())['items'][0]
+        self.assertEqual(item['review_status'], 'needs_work')
+
+    def test_invalid_pending_submission_does_not_break_build(self):
+        folder, path, meta = self.entry('broken')
+        path.write_text(yaml.safe_dump({**meta, 'review_status': 'pending'}))
+        (folder / 'README.md').write_text('[x](missing.md)')
+        self.assertEqual(read_entries(self.root), [])
+
     def test_missing_metadata_fails(self):
         incomplete = self.root / 'solutions' / 'incomplete'
         incomplete.mkdir()

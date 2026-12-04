@@ -67,6 +67,12 @@
         "draft",
         "published"
       ]
+    },
+    "review_status": {
+      "type": "string",
+      "enum": [
+        "pending"
+      ]
     }
   }
 }
