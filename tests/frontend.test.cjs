@@ -25,6 +25,11 @@ const items = [{kind:'solutions', name:'Migration SOAP', description:'Descriptio
 assert.equal(catalog.filter(items, 'solutions', 'java').length, 1);
 assert.equal(catalog.filter(items, 'applications', '42').length, 1);
 assert.equal(catalog.filter(items, 'solutions', '', 'Application').length, 0);
+const withContent = [{...items[0], readme: '# Guide', files: [{path: '.github/agents/a.agent.md', content: 'Utiliser le skill Rétro-Ingénierie'}, {path: 'bin.dat', content: null}]}];
+assert.equal(catalog.filter(withContent, 'solutions', 'rétro-ingénierie').length, 1);
+assert.equal(catalog.filter(withContent, 'solutions', 'guide').length, 1);
+assert.equal(catalog.filter(withContent, 'solutions', 'a.agent.md').length, 1);
+assert.equal(catalog.filter(withContent, 'solutions', 'introuvable').length, 0);
 assert.throws(() => catalog.validate({items:[{...items[0], id:'x', files:[],readme:'',download:'https://example.com/x.zip'}]}));
 assert.equal(catalog.validate({items:[]}).items.length, 0);
 console.log('Tests frontend : recherche, filtres, catalogue et liens VS Code OK.');

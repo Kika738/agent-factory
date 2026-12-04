@@ -43,15 +43,13 @@ python -m http.server 8000 --directory dist
 
 Ouvrir <http://localhost:8000>. Ne pas ouvrir index.html par double-clic : le frontend charge le catalogue JSON via HTTP.
 
-## Dépôt, avis et revue (100 % GitHub)
+## Statuts, avis et revue
 
-Aucun serveur : le navigateur écrit directement dans le dépôt GitHub via son API, puis le workflow `deploy-pages.yml` republie le site.
+Le site est en **consultation seule** : aucune connexion ni écriture depuis l’interface pour l’instant (le dépôt d’agents et la publication d’avis depuis le site seront ajoutés avec la connexion SSO).
 
-- **Se connecter à GitHub** : jeton personnel *fine-grained* limité au dépôt, permission **Contents : Read and write**. Il reste dans l’onglet (sessionStorage) et n’est envoyé qu’à `api.github.com`.
-- **Déposer un agent** : le formulaire crée en un seul commit `applications/<id>/` ou `solutions/<id>/` avec `review_status: pending`. Après la publication (1 à 2 min), l’agent apparaît avec le statut **En attente de revue** et un avertissement. Un dépôt invalide est ignoré par le build (message dans les logs) sans bloquer le site.
-- **Avis** : note 1–5 et commentaire, enregistrés dans `reviews/<id>/*.json` ; la moyenne s’affiche sur la carte.
-- **Verdict expert** : seuls les logins listés dans `experts` de `site.yaml` peuvent rendre un verdict (**Validé** / **À améliorer**) ; les verdicts d’autres comptes sont ignorés au build. `branch` définit la branche cible (par défaut `main`).
-- **Dépôt d’entreprise** : renseigner son URL dans `repository_url` ; les utilisateurs doivent avoir un accès en écriture. Si la branche est protégée, les commits directs seront refusés : adapter alors `commitFiles` pour passer par une branche et une pull request.
+- **Ajouter un agent** : par pull request, comme décrit dans `CONTRIBUTING.md`. Ajouter `review_status: pending` dans le YAML d’une entrée l’affiche avec le statut **En attente de revue** et un avertissement « non vérifié ». Une entrée invalide portant ce statut est ignorée par le build (message dans les logs) sans bloquer le site.
+- **Avis** : tout fichier `reviews/<id>/*.json` (`author`, `rating` de 1 à 5, `comment`, `date`) est affiché sur la fiche ; la moyenne s’affiche sur la carte.
+- **Verdict expert** : seuls les logins listés dans `experts` de `site.yaml` peuvent rendre un verdict (`verdict: validated` ou `needs_work`) ; celui des autres comptes est ignoré au build.
 
 ## Organisation
 

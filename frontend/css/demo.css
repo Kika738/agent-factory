@@ -1,4 +1,4 @@
-.expert-toggle { display: inline-flex; gap: .4rem; align-items: center; font-size: .9rem; cursor: pointer; }
+
 .status { display: inline-block; padding: .15rem .6rem; border-radius: 999px; font-size: .75rem; font-weight: 600; border: 1px solid currentColor; }
 .status-pending { color: #b45309; }
 .status-validated { color: #15803d; }
@@ -8,8 +8,4 @@
 .review-list { display: grid; gap: .6rem; margin-bottom: 1rem; }
 .review { border: 1px solid #8884; border-radius: 8px; padding: .6rem .8rem; }
 .review p { margin: .3rem 0 0; white-space: pre-wrap; }
-.review-form, .upload-form { display: grid; gap: .6rem; }
-.review-form input, .review-form select, .review-form textarea,
-.upload-form input:not([type=file]), .upload-form select, .upload-form textarea { font: inherit; padding: .5rem; width: 100%; box-sizing: border-box; }
 .warning { border-left: 4px solid #b45309; padding: .5rem .8rem; margin: .6rem 0; background: #b4530918; }
-#upload-dialog { max-width: 640px; width: 92vw; }

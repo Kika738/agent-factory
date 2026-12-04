@@ -1,10 +1,18 @@
 /* Fonctions de recherche testables sans interface. Aucun HTML fourni par les contenus. */
 window.AgentCatalog = (() => {
+  function searchText(item) {
+    if (item._search === undefined) {
+      const contents = (item.files || []).map(file => `${file.path} ${file.content || ''}`);
+      Object.defineProperty(item, '_search', { value: [item.name, item.description, item.owner,
+        String(item.gitlab_project_id || ''), ...item.technologies, item.readme || '', ...contents]
+        .join(' ').toLocaleLowerCase('fr'), enumerable: false });
+    }
+    return item._search;
+  }
   function filter(items, kind, query = '', category = '') {
     const normalized = query.trim().toLocaleLowerCase('fr');
     return items.filter(item => item.kind === kind && (!category || item.category === category) &&
-      [item.name, item.description, item.owner, String(item.gitlab_project_id || ''), ...item.technologies]
-        .join(' ').toLocaleLowerCase('fr').includes(normalized));
+      searchText(item).includes(normalized));
   }
   function validate(payload) {
     if (!payload || !Array.isArray(payload.items)) throw new Error('Format du catalogue invalide.');
