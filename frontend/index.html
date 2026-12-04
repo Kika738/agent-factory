@@ -18,6 +18,7 @@
     <span class="topnote">Le savoir-faire des équipes, dans GitHub Copilot.</span>
     <div class="topbar-actions">
       <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Thème sombre" title="Basculer le thème clair ou sombre"><span class="theme-toggle-track" aria-hidden="true"></span><span>Thème sombre</span></button>
+      <button class="text-button" id="upload-button" hidden>Publier un agent +</button>
       <button class="text-button" id="guide-button">Comment ça marche ↗</button>
     </div>
   </header>
@@ -70,6 +71,27 @@
       <div id="review-list" class="review-list"></div>
     </section>
     <section><h3>Fichiers et ressources</h3><div class="file-browser"><div class="file-list" id="files"></div><div class="file-preview"><div class="file-header"><span id="file-path"></span><button class="text-button" id="copy-file">Copier</button></div><pre id="file-content"></pre></div></div></section>
+  </dialog>
+  <dialog id="publish-dialog" aria-labelledby="publish-title">
+    <button class="close" id="close-publish" aria-label="Fermer">×</button>
+    <h2 id="publish-title">Publier un agent</h2>
+    <p class="small">Aucune connexion dans la vitrine : les deux étapes s’ouvrent dans GitHub, avec votre compte (SSO) et vos droits. Si la branche est protégée, GitHub propose une pull request. L’agent apparaît « En attente de revue » après la publication du site.</p>
+    <form id="publish-form" class="upload-form">
+      <select id="pub-kind" aria-label="Type"><option value="applications">Agent d’application</option><option value="solutions">Solution partageable</option></select>
+      <input id="pub-name" placeholder="Nom de l’agent" required>
+      <textarea id="pub-description" rows="2" placeholder="Description" required></textarea>
+      <input id="pub-owner" placeholder="Équipe ou propriétaire" required>
+      <input id="pub-category" placeholder="Catégorie (ex. Modernisation)" required>
+      <input id="pub-technologies" placeholder="Technologies, séparées par des virgules">
+      <input id="pub-version" placeholder="Version (0.1.0)">
+      <input id="pub-gitlab" type="number" min="1" placeholder="ID projet GitLab (applications)">
+      <p class="error-text" id="pub-error" role="status"></p>
+      <p class="small">Étape 1 : créer la fiche. Étape 2 : ajouter le dossier <code>.github/</code> (profil <code>.github/agents/*.agent.md</code>, skills) et un <code>README.md</code> dans le même dossier.</p>
+      <div class="actions">
+        <a class="primary" id="pub-step1" target="_blank" rel="noopener" aria-disabled="true">1. Créer la fiche ↗</a>
+        <a class="secondary" id="pub-step2" target="_blank" rel="noopener" aria-disabled="true">2. Ajouter les fichiers ↗</a>
+      </div>
+    </form>
   </dialog>
   <dialog id="guide-dialog" aria-labelledby="guide-title"><button class="close" id="close-guide" aria-label="Fermer le guide">×</button><h2 id="guide-title">Du catalogue à votre éditeur</h2><ol class="guide"><li><strong>Choisir une solution ou une application.</strong><p>La fiche décrit son rôle, sa version et les ressources disponibles.</p></li><li><strong>Ouvrir le dépôt dans VS Code.</strong><p>Si le dépôt est configuré, le lien demande à VS Code de le cloner. VS Code peut demander votre connexion GitHub et le dossier de destination.</p></li><li><strong>Ouvrir le sous-dossier indiqué.</strong><p>Chaque entrée possède son propre dossier .github avec son agent, ses skills et ses assets.</p></li><li><strong>Utiliser GitHub Copilot.</strong><p>Pour travailler sur une application GitLab locale, fusionnez les ressources .github de l’entrée choisie avec celles du projet, puis sélectionnez l’agent dans Copilot Chat.</p></li></ol><p class="small">GitHub Pages seul n’installe pas automatiquement un dossier dans un projet local. Le clonage récupère le dépôt complet et n’active pas automatiquement le profil Copilot.</p></dialog>
   <div class="toast" id="toast" role="status" hidden></div>

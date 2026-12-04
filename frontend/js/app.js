@@ -209,11 +209,52 @@ async function load() {
     $(`#${kind}-count`).textContent = state.data.items.filter(item => item.kind === kind).length;
   }
   $('#audience').textContent = state.data.audience === 'public' ? 'Catalogue public' : 'Catalogue interne · accès à contrôler';
+  state.repo = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(state.data.repository_url || '') ?
+    state.data.repository_url : null;
+  $('#upload-button').hidden = !state.repo;
   const category = $('#category').value;
   categories();
   $('#category').value = category;
   render();
 }
+function publishLinks() {
+  const value = id => $(id).value.trim();
+  const kind = $('#pub-kind').value;
+  const id = value('#pub-name').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const version = value('#pub-version') || '0.1.0';
+  let error = '';
+  if (!['#pub-name', '#pub-description', '#pub-owner', '#pub-category'].every(field => value(field))) error = 'Renseignez le nom, la description, le propriétaire et la catégorie.';
+  else if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id)) error = 'Le nom doit commencer par une lettre.';
+  else if (!/^\d+\.\d+\.\d+$/.test(version)) error = 'Version attendue : MAJEUR.MINEUR.CORRECTIF.';
+  else if (state.data.items.some(item => item.id === id)) error = `Un agent « ${id} » existe déjà.`;
+  $('#pub-error').textContent = error;
+  if (error) return null;
+  const technologies = value('#pub-technologies').split(',').map(t => t.trim()).filter(Boolean);
+  const gitlab = Number(value('#pub-gitlab'));
+  const lines = [`id: ${id}`, `name: ${JSON.stringify(value('#pub-name'))}`,
+    `description: ${JSON.stringify(value('#pub-description'))}`, `owner: ${JSON.stringify(value('#pub-owner'))}`,
+    `version: ${version}`, 'visibility: public', `category: ${JSON.stringify(value('#pub-category'))}`,
+    `technologies: ${JSON.stringify(technologies)}`, `agent_profile: .github/agents/${id}.agent.md`,
+    'status: published', 'review_status: pending'];
+  if (kind === 'applications') lines.push(`gitlab_project_id: ${Number.isInteger(gitlab) && gitlab > 0 ? gitlab : 1}`);
+  const branch = encodeURIComponent(state.data.branch || 'main');
+  const folder = `${kind}/${id}`;
+  const filename = kind === 'solutions' ? 'solution.yaml' : 'application.yaml';
+  return {
+    step1: `${state.repo}/new/${branch}/${folder}?filename=${filename}&value=${encodeURIComponent(lines.join('\n') + '\n')}`,
+    step2: `${state.repo}/upload/${branch}/${folder}`
+  };
+}
+function updatePublish() {
+  const links = publishLinks();
+  if (!$('#pub-name').value.trim()) $('#pub-error').textContent = '';
+  setLink($('#pub-step1'), links?.step1);
+  setLink($('#pub-step2'), links?.step2);
+}
+$('#upload-button').onclick = () => { $('#publish-form').reset(); $('#pub-error').textContent = ''; updatePublish(); $('#publish-dialog').showModal(); };
+$('#close-publish').onclick = () => $('#publish-dialog').close();
+$('#publish-form').addEventListener('input', updatePublish);
+$('#publish-form').addEventListener('change', updatePublish);
 async function start() {
   try { await load(); }
   catch (error) {

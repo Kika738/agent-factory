@@ -45,9 +45,9 @@ Ouvrir <http://localhost:8000>. Ne pas ouvrir index.html par double-clic : le fr
 
 ## Statuts, avis et revue
 
-Le site est en **consultation seule** : aucune connexion ni écriture depuis l’interface pour l’instant (le dépôt d’agents et la publication d’avis depuis le site seront ajoutés avec la connexion SSO).
+Le site est en **consultation seule** : aucune connexion dans la vitrine. Le bouton **Publier un agent** prépare la fiche YAML et ouvre les pages GitHub (création de fichier, puis dépôt de fichiers) où l’utilisateur est déjà connecté via le SSO ; GitHub applique ses droits et propose une pull request si la branche est protégée. Le dépôt direct depuis le site sera ajouté avec la connexion.
 
-- **Ajouter un agent** : par pull request, comme décrit dans `CONTRIBUTING.md`. Ajouter `review_status: pending` dans le YAML d’une entrée l’affiche avec le statut **En attente de revue** et un avertissement « non vérifié ». Une entrée invalide portant ce statut est ignorée par le build (message dans les logs) sans bloquer le site.
+- **Publier un agent** : étape 1, créer la fiche (`application.yaml` ou `solution.yaml`, pré-remplie avec `review_status: pending`) ; étape 2, ajouter `.github/agents/<id>.agent.md`, les skills et un `README.md` dans le même dossier. L’agent apparaît **En attente de revue** avec un avertissement « non vérifié » après la publication du site. Une entrée invalide portant ce statut est ignorée par le build (message dans les logs) sans bloquer le site.
 - **Avis** : tout fichier `reviews/<id>/*.json` (`author`, `rating` de 1 à 5, `comment`, `date`) est affiché sur la fiche ; la moyenne s’affiche sur la carte.
 - **Verdict expert** : seuls les logins listés dans `experts` de `site.yaml` peuvent rendre un verdict (`verdict: validated` ou `needs_work`) ; celui des autres comptes est ignoré au build.
 

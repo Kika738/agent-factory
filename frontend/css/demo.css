@@ -9,3 +9,6 @@
 .review { border: 1px solid #8884; border-radius: 8px; padding: .6rem .8rem; }
 .review p { margin: .3rem 0 0; white-space: pre-wrap; }
 .warning { border-left: 4px solid #b45309; padding: .5rem .8rem; margin: .6rem 0; background: #b4530918; }
+.upload-form { display: grid; gap: .6rem; }
+.upload-form input, .upload-form select, .upload-form textarea { font: inherit; padding: .5rem; width: 100%; box-sizing: border-box; }
+#publish-dialog { max-width: 640px; width: 92vw; }
