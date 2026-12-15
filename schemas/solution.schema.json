@@ -11,8 +11,7 @@
     "version",
     "visibility",
     "category",
-    "technologies",
-    "agent_profile"
+    "technologies"
   ],
   "properties": {
     "id": {

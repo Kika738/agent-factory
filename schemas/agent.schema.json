@@ -3,5 +3,77 @@
   "$id": "agent.schema.json",
   "title": "Agent manifest",
   "type": "object",
-  "additionalProperties": true
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "description",
+    "owner",
+    "version",
+    "visibility",
+    "agent_type",
+    "technologies"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "\\d+\\.\\d+\\.\\d+"
+    },
+    "visibility": {
+      "type": "string",
+      "enum": [
+        "public",
+        "private"
+      ]
+    },
+    "agent_type": {
+      "type": "string",
+      "enum": [
+        "Développement",
+        "Tests/QA",
+        "Architecture",
+        "Data",
+        "Sécurité"
+      ]
+    },
+    "technologies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "agent_profile": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "published"
+      ]
+    },
+    "review_status": {
+      "type": "string",
+      "enum": [
+        "pending"
+      ]
+    }
+  }
 }

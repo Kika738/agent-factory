@@ -12,3 +12,6 @@
 .upload-form { display: grid; gap: .6rem; }
 .upload-form input, .upload-form select, .upload-form textarea { font: inherit; padding: .5rem; width: 100%; box-sizing: border-box; }
 #publish-dialog { max-width: 640px; width: 92vw; }
+.command-row { display: flex; align-items: center; gap: .5rem; border: 1px solid #8884; border-radius: 6px; padding: .35rem .5rem; margin-top: .5rem; }
+.command-row code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .8rem; }
+.command-row button { flex-shrink: 0; }

@@ -18,7 +18,7 @@
     <span class="topnote">Le savoir-faire des équipes, dans GitHub Copilot.</span>
     <div class="topbar-actions">
       <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Thème sombre" title="Basculer le thème clair ou sombre"><span class="theme-toggle-track" aria-hidden="true"></span><span>Thème sombre</span></button>
-      <button class="text-button" id="upload-button">Publier un agent +</button>
+      <button class="text-button" id="upload-button">Proposer un plugin +</button>
       <button class="text-button" id="guide-button">Comment ça marche ↗</button>
     </div>
   </header>
@@ -31,14 +31,14 @@
     </section>
     <nav class="tabs" aria-label="Type de contenu">
       <button id="solutions-tab" class="active" aria-pressed="true" data-kind="solutions">Solutions <span id="solutions-count">0</span></button>
-      <button id="applications-tab" aria-pressed="false" data-kind="applications">Agents par typologie <span id="applications-count">0</span></button>
+      <button id="agents-tab" aria-pressed="false" data-kind="agents">Agents par typologie <span id="agents-count">0</span></button>
     </nav>
     <section aria-label="Recherche dans le catalogue">
       <div class="toolbar">
         <label class="search-label"><span class="sr-only">Rechercher un nom, une technologie, une équipe ou un contenu d’agent</span><input type="search" id="search" placeholder="Rechercher un nom, une technologie, une équipe, un contenu d’agent…"></label>
-        <label><span id="classification-label" class="sr-only">Catégorie</span><select id="classification"></select></label>
+        <label id="classification-filter"><span id="classification-label" class="sr-only">Catégorie</span><select id="classification"></select></label>
       </div>
-      <div class="section-label"><span id="result-count" aria-live="polite">Chargement…</span><span id="audience"></span></div>
+      <div class="section-label"><span id="result-count" aria-live="polite">Chargement…</span><button id="typology-back" class="text-button" hidden>Toutes les typologies</button><span id="audience"></span></div>
       <div class="grid" id="catalog" aria-busy="true"></div>
       <div class="message" id="message" hidden></div>
     </section>
@@ -64,7 +64,14 @@
       <div class="actions"><a class="secondary" id="open-profile" aria-disabled="true">Ouvrir le profil .agent.md ↗</a><a class="secondary" id="open-folder" aria-disabled="true">Ouvrir le dossier ↗</a></div>
       <p class="small">Les liens ouvrent VS Code après accord du navigateur. Ils ne lancent aucun agent. Le chemin local doit déjà exister.</p>
     </section>
-    <section><h3>Description de l’application ou de la solution</h3><pre id="readme" class="readme"></pre></section>
+    <section id="plugin-commands" class="callout" hidden>
+      <h3>Installer avec GitHub Copilot CLI</h3>
+      <p class="small">Ajoutez le marketplace une seule fois, puis installez ou mettez à jour ce plugin.</p>
+      <div class="command-row"><code id="marketplace-add-command"></code><button class="text-button" data-copy-command="marketplace-add-command">Copier</button></div>
+      <div class="command-row"><code id="plugin-install-command"></code><button class="text-button" data-copy-command="plugin-install-command">Copier</button></div>
+      <div class="command-row"><code id="plugin-update-command"></code><button class="text-button" data-copy-command="plugin-update-command">Copier</button></div>
+    </section>
+    <section><h3>Présentation du contenu</h3><pre id="readme" class="readme"></pre></section>
     <section id="review-section" hidden>
       <h3>Pertinence et revue</h3>
       <p id="review-summary" class="small"></p>
@@ -74,23 +81,26 @@
   </dialog>
   <dialog id="publish-dialog" aria-labelledby="publish-title">
     <button class="close" id="close-publish" aria-label="Fermer">×</button>
-    <h2 id="publish-title">Publier un agent</h2>
-    <p class="small">Publication réelle : l’agent est envoyé dans le dépôt GitHub sur une nouvelle branche et une <strong>pull request</strong> est ouverte pour relecture par un admin. Il apparaît aussitôt « En attente de revue » dans votre vitrine.</p>
+    <h2 id="publish-title">Proposer un plugin Copilot CLI</h2>
+    <p class="small">Une <strong>pull request</strong> est ouverte pour revue. Les plugins Copilot CLI apparaissent dans le catalogue après validation et fusion.</p>
     <form id="publish-form" class="upload-form">
-      <select id="pub-kind" aria-label="Type"><option value="applications">Agent d’application</option><option value="solutions">Solution partageable</option></select>
-      <input id="pub-name" placeholder="Nom de l’agent" required>
-      <textarea id="pub-description" rows="2" placeholder="Description" required></textarea>
-      <input id="pub-owner" placeholder="Équipe ou propriétaire" required>
-      <input id="pub-category" placeholder="Catégorie (ex. Modernisation)" required>
-      <div id="pub-agent-type-field">
-        <label class="small" for="pub-agent-type">Typologie d’agent</label>
-        <select id="pub-agent-type" required></select>
+      <select id="pub-kind" aria-label="Type"><option value="plugins">Plugin GitHub Copilot CLI</option><option value="solutions">Solution partageable</option></select>
+      <div id="pub-metadata-fields">
+        <input id="pub-name" placeholder="Nom de l’agent" required>
+        <textarea id="pub-description" rows="2" placeholder="Description" required></textarea>
+        <input id="pub-owner" placeholder="Équipe ou propriétaire" required>
+        <input id="pub-category" placeholder="Catégorie (ex. Modernisation)" required>
+        <div id="pub-agent-type-field">
+          <label class="small" for="pub-agent-type">Typologie d’agent</label>
+          <select id="pub-agent-type" required></select>
+        </div>
+        <input id="pub-technologies" placeholder="Technologies, séparées par des virgules">
+        <input id="pub-version" placeholder="Version (0.1.0)">
+        <input id="pub-gitlab" type="number" min="1" placeholder="ID projet GitLab (applications)">
       </div>
-      <input id="pub-technologies" placeholder="Technologies, séparées par des virgules">
-      <input id="pub-version" placeholder="Version (0.1.0)">
-      <input id="pub-gitlab" type="number" min="1" placeholder="ID projet GitLab (applications)">
-      <label class="small" for="pub-files">Fichiers de l’agent : profil <code>.agent.md</code>, skills, <code>README.md</code> (200 Ko max chacun)</label>
-      <input id="pub-files" type="file" multiple accept=".md,.yaml,.yml,.json,.txt">
+      <p id="plugin-upload-help" class="small" hidden>Choisissez le dossier du plugin contenant plugin.json, agenthub.json, README.md, skills/ et/ou com.github.copilot/agents/. Les manifests définissent le nom, la version et les typologies. Chaque fichier doit faire au plus 200 Ko.</p>
+      <label class="small" for="pub-files">Sélectionnez le dossier racine du package ; l’arborescence est conservée. Chaque fichier doit faire au plus 200 Ko.</label>
+      <input id="pub-files" type="file" multiple webkitdirectory>
       <label class="small" for="pub-token">Jeton GitHub (fine-grained, ce dépôt, Contents + Pull requests en écriture). Gardé uniquement dans ce navigateur.</label>
       <input id="pub-token" type="password" autocomplete="off" placeholder="github_pat_…">
       <p class="error-text" id="pub-error" role="status"></p>
@@ -99,7 +109,7 @@
       </div>
     </form>
   </dialog>
-  <dialog id="guide-dialog" aria-labelledby="guide-title"><button class="close" id="close-guide" aria-label="Fermer le guide">×</button><h2 id="guide-title">Du catalogue à votre éditeur</h2><ol class="guide"><li><strong>Choisir une solution ou une typologie d’agent.</strong><p>La fiche décrit son rôle, sa version et les ressources disponibles.</p></li><li><strong>Ouvrir le dépôt dans VS Code.</strong><p>Si le dépôt est configuré, le lien demande à VS Code de le cloner. VS Code peut demander votre connexion GitHub et le dossier de destination.</p></li><li><strong>Ouvrir le sous-dossier indiqué.</strong><p>Chaque entrée possède son propre dossier .github avec son agent, ses skills et ses assets.</p></li><li><strong>Utiliser GitHub Copilot.</strong><p>Pour travailler sur une application GitLab locale, fusionnez les ressources .github de l’entrée choisie avec celles du projet, puis sélectionnez l’agent dans Copilot Chat.</p></li></ol><p class="small">GitHub Pages seul n’installe pas automatiquement un dossier dans un projet local. Le clonage récupère le dépôt complet et n’active pas automatiquement le profil Copilot.</p></dialog>
+  <dialog id="guide-dialog" aria-labelledby="guide-title"><button class="close" id="close-guide" aria-label="Fermer le guide">×</button><h2 id="guide-title">Du marketplace à Copilot CLI</h2><ol class="guide"><li><strong>Choisir une typologie et un plugin.</strong><p>La fiche décrit le plugin, sa version, ses profils et ses skills.</p></li><li><strong>Ajouter le marketplace une seule fois.</strong><p>Copiez la commande affichée dans la fiche et exécutez-la dans un terminal où GitHub Copilot CLI est installé.</p></li><li><strong>Installer ou mettre à jour le plugin.</strong><p>Utilisez les commandes Copilot CLI affichées sur la fiche. Le client gère l’installation des agents et skills.</p></li><li><strong>Pour une solution partageable.</strong><p>Utilisez son ZIP ou ouvrez le dépôt dans VS Code ; les solutions ne sont pas installées par le marketplace de plugins.</p></li></ol><p class="small">GitHub Pages présente le catalogue, mais n’installe aucun plugin et n’exécute aucun agent.</p></dialog>
   <div class="toast" id="toast" role="status" hidden></div>
 </body>
 </html>

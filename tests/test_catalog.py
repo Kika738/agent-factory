@@ -3,6 +3,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 import yaml
@@ -18,7 +19,7 @@ class ProjectFixture:
         self.root = Path(self.temp.name)
         for folder in ['schemas', 'frontend']:
             shutil.copytree(ROOT / folder, self.root / folder)
-        for folder in ['solutions', 'applications']:
+        for folder in ['solutions', 'applications', 'agents', 'plugins']:
             (self.root / folder).mkdir()
         (self.root / 'site.yaml').write_text('title: Test\nrepository_url: ""\n')
 
@@ -29,14 +30,44 @@ class ProjectFixture:
         profile.write_text('---\nname: Example\ndescription: Test fixture\n---\n\n# Test\n')
         (folder / 'README.md').write_text('# Test fixture\n')
         meta = dict(id=id, name='Test', description='Test fixture', owner='Test', version='1.0.0',
-                    visibility=visibility, category='Test', technologies=['Python'],
+                    visibility=visibility, technologies=['Python'],
                     agent_profile=f'.github/agents/{id}.agent.md')
+        if kind != 'agents':
+            meta['category'] = 'Test'
         if kind == 'applications':
             meta['gitlab_project_id'] = 42
-        filename = 'solution.yaml' if kind == 'solutions' else 'application.yaml'
+        if kind == 'agents':
+            meta['agent_type'] = 'Développement'
+        filename = {'solutions': 'solution.yaml', 'applications': 'application.yaml',
+                    'agents': 'agent.yaml'}[kind]
         path = folder / filename
         path.write_text(yaml.safe_dump(meta))
         return folder, path, meta
+
+    def plugin(self, name='review-tools', visibility='public', status='published', with_agent=True):
+        folder = self.root / 'plugins' / name
+        folder.mkdir(parents=True)
+        (folder / 'README.md').write_text('# Review tools\n')
+        (folder / 'plugin.json').write_text(json.dumps({
+            '$schema': 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+            'name': name, 'description': 'Tools for reviewing changes.', 'version': '1.2.0',
+            'author': {'name': 'Platform team'},
+        }))
+        metadata = {'status': status, 'visibility': visibility, 'agents': []}
+        if with_agent:
+            profile_path = 'com.github.copilot/agents/reviewer.agent.md'
+            profile = folder / profile_path
+            profile.parent.mkdir(parents=True)
+            profile.write_text('---\nname: Change reviewer\ndescription: Reviews a change.\n---\n\nReview changes.\n')
+            metadata['agents'].append({'profile': profile_path, 'agent_type': 'Architecture'})
+        else:
+            metadata['agent_type'] = 'Tests/QA'
+        skill = folder / 'skills' / 'review-checklist'
+        skill.mkdir(parents=True)
+        (skill / 'SKILL.md').write_text(
+            '---\nname: review-checklist\ndescription: A review checklist.\n---\n\nCheck the change.\n')
+        (folder / 'agenthub.json').write_text(json.dumps(metadata))
+        return folder
 
 
 
@@ -45,7 +76,83 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
         output = build(self.root)
         data = json.loads((output / 'data/catalog.json').read_text())
         self.assertEqual(data['items'], [])
+        marketplace = json.loads((self.root / '.github/plugin/marketplace.json').read_text())
+        self.assertEqual(marketplace['plugins'], [])
+        self.assertEqual(data['marketplace_name'], 'test')
         self.assertTrue((output / 'index.html').is_file())
+
+    def test_plugin_agents_and_marketplace_are_generated_from_same_package(self):
+        self.plugin()
+        entries = read_entries(self.root)
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]['plugin_id'], 'review-tools')
+        self.assertEqual(entries[0]['agent_type'], 'Architecture')
+        output = build(self.root)
+        catalog = json.loads((output / 'data/catalog.json').read_text())
+        self.assertEqual(catalog['items'][0]['plugin_name'], 'review-tools')
+        self.assertEqual(catalog['marketplace']['plugins'][0]['source'], './plugins/review-tools')
+        marketplace = json.loads((self.root / '.github/plugin/marketplace.json').read_text())
+        self.assertEqual(marketplace['plugins'][0]['version'], '1.2.0')
+        archive = next((output / 'downloads').glob('*.zip'))
+        with zipfile.ZipFile(archive) as package:
+            root = 'review-tools-reviewer/'
+            self.assertIn(root + 'plugin.json', package.namelist())
+            self.assertIn(root + 'agenthub.json', package.namelist())
+            self.assertIn(root + 'skills/review-checklist/SKILL.md', package.namelist())
+            self.assertIn(root + 'com.github.copilot/agents/reviewer.agent.md', package.namelist())
+
+    def test_skill_only_plugin_requires_typology_and_is_catalogued(self):
+        self.plugin(with_agent=False)
+        entry = read_entries(self.root)[0]
+        self.assertEqual(entry['name'], 'review-tools')
+        self.assertEqual(entry['agent_type'], 'Tests/QA')
+        self.assertNotIn('agent_profile', entry)
+
+    def test_private_and_draft_plugins_do_not_leak_into_public_marketplace(self):
+        self.plugin('private-plugin', visibility='private')
+        self.plugin('draft-plugin', status='draft')
+        public = build(self.root, 'public')
+        public_text = (public / 'data/catalog.json').read_text()
+        self.assertNotIn('private-plugin', public_text)
+        self.assertNotIn('draft-plugin', public_text)
+        public_marketplace = json.loads((self.root / '.github/plugin/marketplace.json').read_text())
+        self.assertEqual(public_marketplace['plugins'], [])
+        private = build(self.root, 'private')
+        private_data = json.loads((private / 'data/catalog.json').read_text())
+        self.assertEqual([item['plugin_id'] for item in private_data['items']], ['private-plugin'])
+        private_marketplace = json.loads((self.root / '.github/plugin/marketplace.json').read_text())
+        self.assertEqual([item['name'] for item in private_marketplace['plugins']], ['private-plugin'])
+
+    def test_plugin_profiles_and_workflows_are_validated(self):
+        folder = self.plugin()
+        metadata_path = folder / 'agenthub.json'
+        metadata = json.loads(metadata_path.read_text())
+        metadata['agents'][0]['profile'] = 'com.github.copilot/agents/missing.agent.md'
+        metadata_path.write_text(json.dumps(metadata))
+        with self.assertRaisesRegex(ValueError, 'profil d’agent invalide'):
+            read_entries(self.root)
+        metadata['agents'][0]['profile'] = 'com.github.copilot/agents/reviewer.agent.md'
+        metadata_path.write_text(json.dumps(metadata))
+        workflow = folder / '.github' / 'workflows' / 'publish.yml'
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text('name: forbidden\n')
+        with self.assertRaisesRegex(ValueError, r'\.github/workflows'):
+            read_entries(self.root)
+
+    def test_plugin_schema_stays_closed_and_skill_only_needs_typology(self):
+        folder = self.plugin(with_agent=False)
+        metadata_path = folder / 'agenthub.json'
+        metadata = json.loads(metadata_path.read_text())
+        metadata.pop('agent_type')
+        metadata_path.write_text(json.dumps(metadata))
+        with self.assertRaisesRegex(ValueError, 'agent_type requis'):
+            read_entries(self.root)
+        plugin_path = folder / 'plugin.json'
+        plugin = json.loads(plugin_path.read_text())
+        plugin['agent_type'] = 'Tests/QA'
+        plugin_path.write_text(json.dumps(plugin))
+        with self.assertRaisesRegex(ValueError, 'champs inconnus'):
+            read_entries(self.root)
 
     def test_new_folder_is_discovered_and_application_id_preserved(self):
         self.entry()
@@ -55,15 +162,82 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
         application = next(e for e in entries if e['kind'] == 'applications')
         self.assertEqual(application['gitlab_project_id'], 42)
         self.assertEqual(application['agent_type'], 'À classifier')
-        self.assertEqual(len(json.loads(generate(self.root).read_text())['items']), 2)
+        self.assertEqual([item['kind'] for item in json.loads(generate(self.root).read_text())['items']],
+                         ['solutions'])
 
     def test_application_typology_is_preserved_and_validated(self):
         _, path, meta = self.entry('client-app', 'applications')
-        path.write_text(yaml.safe_dump({**meta, 'agent_type': 'Tests/QA'}))
+        typed_meta = {**meta, 'agent_name': 'Order assistant', 'agent_type': 'Développement'}
+        path.write_text(yaml.safe_dump(typed_meta))
         entry = read_entries(self.root)[0]
-        self.assertEqual(entry['agent_type'], 'Tests/QA')
-        path.write_text(yaml.safe_dump({**meta, 'agent_type': 'Product Owner'}))
+        self.assertEqual(entry['agent_type'], 'Développement')
+        self.assertEqual(entry['agent_name'], 'Order assistant')
+        generated = json.loads(generate(self.root).read_text())['items']
+        self.assertEqual(generated[0]['agent_name'], 'Order assistant')
+        path.write_text(yaml.safe_dump({**typed_meta, 'agent_type': 'Product Owner'}))
         with self.assertRaisesRegex(ValueError, 'agent_type'):
+            read_entries(self.root)
+        path.write_text(yaml.safe_dump({**meta, 'agent_type': 'Développement'}))
+        with self.assertRaisesRegex(ValueError, 'agent_name'):
+            read_entries(self.root)
+
+    def test_agent_package_without_profile_is_catalogued(self):
+        folder = self.root / 'agents' / 'skill-only'
+        skill = folder / '.github' / 'skills' / 'check-orders'
+        skill.mkdir(parents=True)
+        (folder / 'README.md').write_text('# Skill package\n')
+        (skill / 'SKILL.md').write_text(
+            '---\nname: check-orders\ndescription: Check order data.\n---\n\nUse the checklist.\n')
+        metadata = dict(id='skill-only', name='Skill only', description='A package containing a skill.',
+                        owner='Test team', version='1.0.0', visibility='public', agent_type='Tests/QA',
+                        technologies=['Python'])
+        (folder / 'agent.yaml').write_text(yaml.safe_dump(metadata))
+
+        entry = read_entries(self.root)[0]
+        self.assertEqual(entry['kind'], 'agents')
+        self.assertNotIn('agent_profile', entry)
+        output = build(self.root)
+        catalog = json.loads((output / 'data/catalog.json').read_text())
+        self.assertEqual(catalog['items'], [])
+        self.assertFalse((output / 'downloads').exists())
+
+    def test_package_tree_is_preserved_and_workflows_are_rejected(self):
+        folder, _, _ = self.entry('multi-file', 'agents')
+        prompt = folder / '.github' / 'prompts' / 'review.prompt.md'
+        prompt.parent.mkdir(parents=True)
+        prompt.write_text('Review the package.\n')
+        instructions = folder / '.github' / 'instructions' / 'python.instructions.md'
+        instructions.parent.mkdir(parents=True)
+        instructions.write_text('Follow project Python conventions.\n')
+        output = build(self.root)
+        self.assertEqual(json.loads((output / 'data/catalog.json').read_text())['items'], [])
+
+        workflow = folder / '.github' / 'workflows' / 'publish.yml'
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text('name: forbidden\n')
+        with self.assertRaisesRegex(ValueError, r'\.github/workflows'):
+            read_entries(self.root)
+
+    def test_instruction_only_package_and_skill_structure_are_validated(self):
+        folder, manifest, metadata = self.entry('instructions-only', 'agents')
+        (folder / '.github' / 'agents' / 'instructions-only.agent.md').unlink()
+        metadata.pop('agent_profile')
+        (folder / '.github' / 'AGENTS.md').write_text('Instructions for this repository.\n')
+        manifest.write_text(yaml.safe_dump(metadata))
+        entry = read_entries(self.root)[0]
+        self.assertNotIn('agent_profile', entry)
+
+        skill_asset = folder / '.github' / 'skills' / 'has-no-skill' / 'references' / 'guide.md'
+        skill_asset.parent.mkdir(parents=True)
+        skill_asset.write_text('Reference content.\n')
+        with self.assertRaisesRegex(ValueError, 'SKILL.md manquant'):
+            read_entries(self.root)
+
+    def test_agent_directory_rejects_non_agent_files(self):
+        folder, _, _ = self.entry('agent-files-only', 'agents')
+        unsupported = folder / '.github' / 'agents' / 'notes.txt'
+        unsupported.write_text('Not an agent profile.\n')
+        with self.assertRaisesRegex(ValueError, r'\.agent\.md'):
             read_entries(self.root)
 
     def test_slug_id_matches_folder_with_spaces_and_uppercase(self):
@@ -155,7 +329,10 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
 
     def test_symlink_rejected(self):
         folder, _, _ = self.entry()
-        (folder / 'linked.txt').symlink_to(self.root / 'site.yaml')
+        try:
+            (folder / 'linked.txt').symlink_to(self.root / 'site.yaml')
+        except OSError as error:
+            self.skipTest(f'Création de liens symboliques non autorisée : {error}')
         with self.assertRaises(ValueError):
             read_entries(self.root)
 

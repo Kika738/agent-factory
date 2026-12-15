@@ -1,0 +1,11 @@
+{
+  "name": "agent-hub",
+  "owner": {
+    "name": "Agent Hub"
+  },
+  "metadata": {
+    "description": "Plugins Copilot de l’équipe",
+    "version": "1.0.0"
+  },
+  "plugins": []
+}

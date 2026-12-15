@@ -1,18 +1,20 @@
-# Ajouter une solution ou une application
+# Contribuer au marketplace de plugins
 
-1. Créer une branche de travail.
-2. Créer votre dossier sous `solutions/` ou `applications/`, avec un README, les métadonnées YAML et le profil Copilot. Aucun agent d’exemple n’est fourni.
-3. Mettre à jour l’identifiant (identique au nom du dossier), la version, le propriétaire, la description et le chemin du profil.
-4. Choisir explicitement `visibility: public` ou `visibility: private`. Commencer en privé pour les contenus internes.
-5. Adapter le README, le profil Copilot et les skills. Les sous-dossiers assets, references et scripts sont facultatifs.
-6. Garder les liens Markdown locaux à l’intérieur du dossier de l’entrée. Les ressources partagées doivent être distribuées avec chaque entrée qui en dépend.
-7. Lancer `python scripts/validate_catalog.py`, puis `python -m unittest discover -s tests -v` et `python scripts/build_site.py`.
-8. Ouvrir une pull request. Après revue et fusion sur main, le workflow publie les entrées publiques.
+1. Créez une branche de travail.
+2. Créez `plugins/<nom-du-plugin>/` avec `plugin.json`, `agenthub.json` et `README.md`.
+3. Ajoutez au moins un profil sous `com.github.copilot/agents/` ou un skill sous `skills/<nom>/SKILL.md`. Conservez les ressources et références locales dans le dossier du plugin.
+4. Déclarez chaque profil dans `agenthub.json` avec une typologie : `Développement`, `Tests/QA`, `Architecture`, `Data` ou `Sécurité`. Pour un plugin skill-only, indiquez `agents: []` et une typologie `agent_type` au niveau du plugin.
+5. Utilisez `status: draft` pour un brouillon ; définissez `visibility` à `public` ou `private` selon les règles de l’entreprise.
+6. Dans cette version, seuls les profils Copilot et les skills sont acceptés : n’ajoutez pas de hooks, scripts autonomes ni configurations MCP. N’ajoutez jamais `.github/workflows/`, de secrets, de fichiers `.env` ou de données clients.
+7. Exécutez `python scripts/validate_catalog.py`, `python scripts/generate_catalog.py` et `python -m unittest discover -s tests -v`. Incluez la mise à jour générée de `.github/plugin/marketplace.json`.
+8. Ouvrez une pull request. Après revue et fusion, les plugins publiés sont ajoutés au marketplace GitHub Copilot CLI et à la vitrine.
 
-## Versions
+Le manifeste `plugin.json` suit le schéma Agent Plugins 1.0.0. Les champs Agent Hub sont gardés dans `agenthub.json` afin de ne pas étendre le schéma officiel. Voir le [README](README.md#créer-et-installer-un-plugin-copilot-cli) pour les exemples complets.
 
-Une version s’applique au dossier complet. Utiliser `MAJEUR.MINEUR.CORRECTIF` et mettre à jour `CHANGELOG.md`. Le dépôt Git conserve l’historique ; le catalogue et les ZIP ne contiennent que la version courante de chaque entrée. La distribution de plusieurs anciennes versions est hors de ce MVP.
+## Versions et mises à jour
 
-## Contenus et chemins
+La version s’applique au plugin complet et suit `MAJEUR.MINEUR.CORRECTIF`. Mettez-la à jour dans `plugin.json` et documentez les changements dans `CHANGELOG.md`. Le dépôt Git conserve l’historique ; le marketplace publie la version courante.
 
-Les liens symboliques et les références vers des fichiers extérieurs au dossier sont rejetés. Ne pas ajouter de secrets, fichiers .env ni de données clients dans une entrée. Le packaging conserve tous les fichiers du dossier, y compris les assets binaires. Les prévisualisations texte sont limitées à 200 Ko par fichier.
+## Revue et validation
+
+Les scripts et workflows ne sont pas exécutés par le portail. Les liens Markdown relatifs doivent rester à l’intérieur du dossier du plugin. Les fichiers de prévisualisation sont limités à 200 Ko. L’approbation et la fusion de la pull request sont le contrôle qui rend le plugin disponible.
