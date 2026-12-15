@@ -1,6 +1,6 @@
 ﻿# Agent Hub — code du MVP
 
-Portail de découverte des **solutions partageables** et des **agents personnalisés d’application**, utilisables avec GitHub Copilot. Interface française, palette bleue et logo Capgemini, sans tableau de bord d’administration.
+Portail de découverte des **solutions partageables** et des **agents d’application classés par typologie**, utilisables avec GitHub Copilot. Interface française, palette bleue et logo Capgemini, sans tableau de bord d’administration.
 
 Ce livrable contient le **code de la plateforme**, ses scripts, ses tests et ses workflows. Les manifests fournis dans `solutions/` et `applications/` sont des brouillons et ne sont pas inclus dans le catalogue. Le portail affiche un état vide propre tant qu’aucune entrée n’est publiée.
 
@@ -47,7 +47,7 @@ Ouvrir <http://localhost:8000>. Ne pas ouvrir index.html par double-clic : le fr
 
 Aucune connexion dans la vitrine pour l’instant.
 
-- **Publier un agent** (démo) : le formulaire de la page reçoit les métadonnées et les fichiers (`.agent.md`, skills, `README.md`). L’agent apparaît aussitôt **En attente de revue**, avec un avertissement « non vérifié », et reste cherchable par contenu. Il est conservé dans le `localStorage` du navigateur, donc visible uniquement par son auteur. En production, la même fonction `submit` enverra l’agent à un service qui ouvre une pull request (admins en écriture, utilisateurs en lecture seule) ; ce service reste à construire avec l’équipe du dépôt d’entreprise.
+- **Publier un agent** : le formulaire de la page envoie l’agent dans le dépôt via l’API GitHub (nouvelle branche `publication/<id>-…`, fiche `review_status: pending`, fichiers) et ouvre une **pull request** à relire par un admin. Le jeton GitHub (fine-grained, limité à ce dépôt, Contents + Pull requests en écriture) est saisi par l’utilisateur et gardé dans son `localStorage` ; il n’est jamais dans le code. Les droits GitHub s’appliquent : sans accès en écriture, GitHub refuse. L’agent apparaît aussitôt **En attente de revue** (non vérifié) chez son auteur, et chez tous après fusion de la PR. Pour une branche `main` protégée, la PR est obligatoire, ce qui impose la revue admin.
 - **Avis** : tout fichier `reviews/<id>/*.json` (`author`, `rating` de 1 à 5, `comment`, `date`) est affiché sur la fiche ; la moyenne s’affiche sur la carte.
 - **Verdict expert** : seuls les logins listés dans `experts` de `site.yaml` peuvent rendre un verdict (`verdict: validated` ou `needs_work`) ; celui des autres comptes est ignoré au build.
 
@@ -87,7 +87,8 @@ Les contrats de données sont définis dans `schemas/solution.schema.json` et `s
 | `version` | Version courante au format MAJEUR.MINEUR.CORRECTIF. |
 | `visibility` | `public` ou `private`, choix explicite obligatoire. |
 | `status` | `draft` pour exclure un brouillon du catalogue, `published` pour valider et inclure l’entrée. Sans valeur, l’entrée est considérée publiée. |
-| `category` | Catégorie de recherche. |
+| `category` | Catégorie de recherche pour les solutions. |
+| `agent_type` | Typologie à choisir lors d’une nouvelle publication d’application : `Développement`, `Tests/QA`, `Architecture`, `Data` ou `Sécurité`. Les anciennes fiches sans typologie apparaissent sous « À classifier ». |
 | `technologies` | Liste de technologies. |
 | `agent_profile` | Chemin relatif `.github/agents/<nom>.agent.md`. |
 | `gitlab_project_id` | Entier positif, uniquement pour une application. |

@@ -102,6 +102,8 @@ def read_entries(root=ROOT):
                     print(f'Soumission ignorée ({folder.name}) : {error}')
                     continue
                 raise
+            if kind == 'applications':
+                meta.setdefault('agent_type', 'À classifier')
             entries.append({**meta, 'kind': kind, 'source_path': f'{kind}/{folder.name}',
                             '_folder': folder, '_files': paths})
     return entries

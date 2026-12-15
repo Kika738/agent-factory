@@ -26,17 +26,17 @@
     <section class="hero">
       <span class="eyebrow">LE CATALOGUE DES ÉQUIPES</span>
       <h1>Le bon agent pour votre prochain evolution/renovation.</h1>
-      <p>Explorez les solutions partageables et retrouvez les agents personnalisés de vos applications.</p>
+      <p>Explorez les solutions partageables et trouvez un agent selon sa typologie.</p>
       <span class="integration">GitHub Copilot · Agents, skills & assets</span>
     </section>
     <nav class="tabs" aria-label="Type de contenu">
       <button id="solutions-tab" class="active" aria-pressed="true" data-kind="solutions">Solutions <span id="solutions-count">0</span></button>
-      <button id="applications-tab" aria-pressed="false" data-kind="applications">Applications <span id="applications-count">0</span></button>
+      <button id="applications-tab" aria-pressed="false" data-kind="applications">Agents par typologie <span id="applications-count">0</span></button>
     </nav>
     <section aria-label="Recherche dans le catalogue">
       <div class="toolbar">
         <label class="search-label"><span class="sr-only">Rechercher un nom, une technologie, une équipe ou un contenu d’agent</span><input type="search" id="search" placeholder="Rechercher un nom, une technologie, une équipe, un contenu d’agent…"></label>
-        <label><span class="sr-only">Catégorie</span><select id="category"><option value="">Toutes les catégories</option></select></label>
+        <label><span id="classification-label" class="sr-only">Catégorie</span><select id="classification"></select></label>
       </div>
       <div class="section-label"><span id="result-count" aria-live="polite">Chargement…</span><span id="audience"></span></div>
       <div class="grid" id="catalog" aria-busy="true"></div>
@@ -75,25 +75,31 @@
   <dialog id="publish-dialog" aria-labelledby="publish-title">
     <button class="close" id="close-publish" aria-label="Fermer">×</button>
     <h2 id="publish-title">Publier un agent</h2>
-    <p class="small">Publication directe dans la vitrine, sans quitter la page. L’agent apparaît tout de suite « En attente de revue » (non vérifié). Démo : il est conservé dans ce navigateur ; le stockage dans le dépôt d’entreprise passera par une pull request.</p>
+    <p class="small">Publication réelle : l’agent est envoyé dans le dépôt GitHub sur une nouvelle branche et une <strong>pull request</strong> est ouverte pour relecture par un admin. Il apparaît aussitôt « En attente de revue » dans votre vitrine.</p>
     <form id="publish-form" class="upload-form">
       <select id="pub-kind" aria-label="Type"><option value="applications">Agent d’application</option><option value="solutions">Solution partageable</option></select>
       <input id="pub-name" placeholder="Nom de l’agent" required>
       <textarea id="pub-description" rows="2" placeholder="Description" required></textarea>
       <input id="pub-owner" placeholder="Équipe ou propriétaire" required>
       <input id="pub-category" placeholder="Catégorie (ex. Modernisation)" required>
+      <div id="pub-agent-type-field">
+        <label class="small" for="pub-agent-type">Typologie d’agent</label>
+        <select id="pub-agent-type" required></select>
+      </div>
       <input id="pub-technologies" placeholder="Technologies, séparées par des virgules">
       <input id="pub-version" placeholder="Version (0.1.0)">
       <input id="pub-gitlab" type="number" min="1" placeholder="ID projet GitLab (applications)">
       <label class="small" for="pub-files">Fichiers de l’agent : profil <code>.agent.md</code>, skills, <code>README.md</code> (200 Ko max chacun)</label>
       <input id="pub-files" type="file" multiple accept=".md,.yaml,.yml,.json,.txt">
+      <label class="small" for="pub-token">Jeton GitHub (fine-grained, ce dépôt, Contents + Pull requests en écriture). Gardé uniquement dans ce navigateur.</label>
+      <input id="pub-token" type="password" autocomplete="off" placeholder="github_pat_…">
       <p class="error-text" id="pub-error" role="status"></p>
       <div class="actions">
         <button class="primary" type="submit">Publier</button>
       </div>
     </form>
   </dialog>
-  <dialog id="guide-dialog" aria-labelledby="guide-title"><button class="close" id="close-guide" aria-label="Fermer le guide">×</button><h2 id="guide-title">Du catalogue à votre éditeur</h2><ol class="guide"><li><strong>Choisir une solution ou une application.</strong><p>La fiche décrit son rôle, sa version et les ressources disponibles.</p></li><li><strong>Ouvrir le dépôt dans VS Code.</strong><p>Si le dépôt est configuré, le lien demande à VS Code de le cloner. VS Code peut demander votre connexion GitHub et le dossier de destination.</p></li><li><strong>Ouvrir le sous-dossier indiqué.</strong><p>Chaque entrée possède son propre dossier .github avec son agent, ses skills et ses assets.</p></li><li><strong>Utiliser GitHub Copilot.</strong><p>Pour travailler sur une application GitLab locale, fusionnez les ressources .github de l’entrée choisie avec celles du projet, puis sélectionnez l’agent dans Copilot Chat.</p></li></ol><p class="small">GitHub Pages seul n’installe pas automatiquement un dossier dans un projet local. Le clonage récupère le dépôt complet et n’active pas automatiquement le profil Copilot.</p></dialog>
+  <dialog id="guide-dialog" aria-labelledby="guide-title"><button class="close" id="close-guide" aria-label="Fermer le guide">×</button><h2 id="guide-title">Du catalogue à votre éditeur</h2><ol class="guide"><li><strong>Choisir une solution ou une typologie d’agent.</strong><p>La fiche décrit son rôle, sa version et les ressources disponibles.</p></li><li><strong>Ouvrir le dépôt dans VS Code.</strong><p>Si le dépôt est configuré, le lien demande à VS Code de le cloner. VS Code peut demander votre connexion GitHub et le dossier de destination.</p></li><li><strong>Ouvrir le sous-dossier indiqué.</strong><p>Chaque entrée possède son propre dossier .github avec son agent, ses skills et ses assets.</p></li><li><strong>Utiliser GitHub Copilot.</strong><p>Pour travailler sur une application GitLab locale, fusionnez les ressources .github de l’entrée choisie avec celles du projet, puis sélectionnez l’agent dans Copilot Chat.</p></li></ol><p class="small">GitHub Pages seul n’installe pas automatiquement un dossier dans un projet local. Le clonage récupère le dépôt complet et n’active pas automatiquement le profil Copilot.</p></dialog>
   <div class="toast" id="toast" role="status" hidden></div>
 </body>
 </html>

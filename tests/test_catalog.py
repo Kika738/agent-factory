@@ -52,8 +52,19 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
         self.entry('client-app', 'applications')
         entries = read_entries(self.root)
         self.assertEqual(len(entries), 2)
-        self.assertEqual(next(e for e in entries if e['kind'] == 'applications')['gitlab_project_id'], 42)
+        application = next(e for e in entries if e['kind'] == 'applications')
+        self.assertEqual(application['gitlab_project_id'], 42)
+        self.assertEqual(application['agent_type'], 'À classifier')
         self.assertEqual(len(json.loads(generate(self.root).read_text())['items']), 2)
+
+    def test_application_typology_is_preserved_and_validated(self):
+        _, path, meta = self.entry('client-app', 'applications')
+        path.write_text(yaml.safe_dump({**meta, 'agent_type': 'Tests/QA'}))
+        entry = read_entries(self.root)[0]
+        self.assertEqual(entry['agent_type'], 'Tests/QA')
+        path.write_text(yaml.safe_dump({**meta, 'agent_type': 'Product Owner'}))
+        with self.assertRaisesRegex(ValueError, 'agent_type'):
+            read_entries(self.root)
 
     def test_slug_id_matches_folder_with_spaces_and_uppercase(self):
         folder, _, _ = self.entry('migration-gate4-gward')

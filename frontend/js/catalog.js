@@ -1,5 +1,8 @@
 /* Fonctions de recherche testables sans interface. Aucun HTML fourni par les contenus. */
 window.AgentCatalog = (() => {
+  const agentTypes = ['Développement', 'Tests/QA', 'Architecture', 'Data', 'Sécurité'];
+  const unclassifiedAgentType = 'À classifier';
+
   function searchText(item) {
     if (item._search === undefined) {
       const contents = (item.files || []).map(file => `${file.path} ${file.content || ''}`);
@@ -9,10 +12,14 @@ window.AgentCatalog = (() => {
     }
     return item._search;
   }
-  function filter(items, kind, query = '', category = '') {
+  function filter(items, kind, query = '', classification = '') {
     const normalized = query.trim().toLocaleLowerCase('fr');
-    return items.filter(item => item.kind === kind && (!category || item.category === category) &&
-      searchText(item).includes(normalized));
+    return items.filter(item => {
+      const itemClassification = kind === 'applications' ?
+        (item.agent_type || unclassifiedAgentType) : item.category;
+      return item.kind === kind && (!classification || itemClassification === classification) &&
+        searchText(item).includes(normalized);
+    });
   }
   function validate(payload) {
     if (!payload || !Array.isArray(payload.items)) throw new Error('Format du catalogue invalide.');
@@ -26,5 +33,5 @@ window.AgentCatalog = (() => {
     }
     return payload;
   }
-  return { filter, validate };
+  return { agentTypes, unclassifiedAgentType, filter, validate };
 })();

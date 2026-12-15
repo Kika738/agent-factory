@@ -34,10 +34,15 @@ function showMessage(title, text, isError = false) {
   box.hidden = false;
 }
 function categories() {
-  const select = $('#category');
-  select.replaceChildren(new Option('Toutes les catégories', ''));
-  [...new Set(state.data.items.filter(item => item.kind === state.kind).map(item => item.category))]
-    .sort().forEach(category => select.add(new Option(category, category)));
+  const select = $('#classification');
+  const isAgent = state.kind === 'applications';
+  const values = isAgent ? [...AgentCatalog.agentTypes] : [...new Set(
+    state.data.items.filter(item => item.kind === state.kind).map(item => item.category))].sort();
+  if (isAgent && state.data.items.some(item =>
+    item.kind === state.kind && !item.agent_type)) values.push(AgentCatalog.unclassifiedAgentType);
+  select.replaceChildren(new Option(isAgent ? 'Toutes les typologies' : 'Toutes les catégories', ''));
+  values.forEach(value => select.add(new Option(value, value)));
+  $('#classification-label').textContent = isAgent ? 'Typologie d’agent' : 'Catégorie';
 }
 function stars(rating) { return '★'.repeat(rating) + '☆'.repeat(5 - rating); }
 function average(item) {
@@ -66,12 +71,21 @@ function renderReviews(item) {
     return box;
   }));
 }
+$('#pub-agent-type').replaceChildren(new Option('Choisir une typologie', ''),
+  ...AgentCatalog.agentTypes.map(type => new Option(type, type)));
+function updateAgentTypeField() {
+  const required = $('#pub-kind').value === 'applications';
+  $('#pub-agent-type-field').hidden = !required;
+  $('#pub-agent-type').required = required;
+}
+$('#pub-kind').addEventListener('change', updateAgentTypeField);
+updateAgentTypeField();
 function render() {
   if (!state.data) return;
-  const items = AgentCatalog.filter(state.data.items, state.kind, $('#search').value, $('#category').value);
+  const items = AgentCatalog.filter(state.data.items, state.kind, $('#search').value, $('#classification').value);
   $('#catalog').replaceChildren();
   $('#message').hidden = true;
-  $('#result-count').textContent = `${items.length} ${state.kind === 'solutions' ? 'solution(s)' : 'application(s)'}`;
+  $('#result-count').textContent = `${items.length} ${state.kind === 'solutions' ? 'solution(s)' : 'agent(s)'}`;
   if (!items.length) {
     const total = state.data.items.filter(item => item.kind === state.kind).length;
     showMessage(total ? 'Aucun résultat' : 'Le catalogue est prêt à accueillir vos contenus', total ?
@@ -82,7 +96,7 @@ function render() {
     const card = node('article', 'card');
     const top = node('div', 'card-top');
     top.append(node('span', 'icon', state.kind === 'solutions' ? '◇' : '▧'),
-      node('span', 'badge', state.kind === 'solutions' ? 'Solution partageable' : 'Agent d’application'));
+      node('span', 'badge', state.kind === 'solutions' ? 'Solution partageable' : (item.agent_type || AgentCatalog.unclassifiedAgentType)));
     const tags = node('div', 'tags');
     item.technologies.forEach(technology => tags.append(node('span', 'tag', technology)));
     const badge = statusBadge(item);
@@ -91,7 +105,7 @@ function render() {
     if (mean !== null) top.append(node('span', 'stars', `${stars(Math.round(mean))} ${mean.toFixed(1)}`));
     const bottom = node('div', 'card-bottom');
     const owner = node('span', 'owner', `${item.owner} · v${item.version}`);
-    const button = node('button', '', state.kind === 'solutions' ? 'Découvrir la solution ↗' : 'Découvrir l’application ↗');
+    const button = node('button', '', state.kind === 'solutions' ? 'Découvrir la solution ↗' : 'Découvrir l’agent ↗');
     button.onclick = () => openDetail(item);
     bottom.append(owner, button);
     card.append(top, node('h2', '', item.name), node('p', '', item.description), tags, bottom);
@@ -124,7 +138,8 @@ function showFile(index) {
 }
 function openDetail(item) {
   state.selected = item;
-  $('#detail-kind').textContent = item.kind === 'solutions' ? 'SOLUTION PARTAGEABLE' : 'APPLICATION';
+  $('#detail-kind').textContent = item.kind === 'solutions' ? 'SOLUTION PARTAGEABLE' :
+    `AGENT · ${item.agent_type || AgentCatalog.unclassifiedAgentType}`;
   $('#detail-title').textContent = item.name;
   $('#detail-description').textContent = item.description;
   $('#detail-metadata').textContent = `${item.owner} · Version ${item.version} · ${item.files.length} fichiers` +
@@ -135,6 +150,11 @@ function openDetail(item) {
     const warning = node('p', 'warning', 'Agent non vérifié : en attente de revue par un expert. Relisez ses instructions avant de l’utiliser.');
     warning.id = 'detail-warning';
     $('#detail-metadata').after(warning);
+    if (item.pr_url) {
+      const link = node('a', '', 'Voir la pull request ↗');
+      link.href = item.pr_url; link.target = '_blank'; link.rel = 'noopener';
+      warning.append(' ', link);
+    }
   }
   renderReviews(item);
   if (item.download) {
@@ -170,7 +190,7 @@ function openDetail(item) {
   $('#detail-dialog').showModal();
 }
 $('#search').addEventListener('input', render);
-$('#category').addEventListener('change', render);
+$('#classification').addEventListener('change', render);
 document.querySelectorAll('[data-kind]').forEach(button => button.onclick = () => {
   state.kind = button.dataset.kind;
   $('#search').value = '';
@@ -216,9 +236,9 @@ async function load() {
     $(`#${kind}-count`).textContent = state.data.items.filter(item => item.kind === kind).length;
   }
   $('#audience').textContent = state.data.audience === 'public' ? 'Catalogue public' : 'Catalogue interne · accès à contrôler';
-  const category = $('#category').value;
+  const classification = $('#classification').value;
   categories();
-  $('#category').value = category;
+  $('#classification').value = classification;
   render();
 }
 const SUBMISSIONS_KEY = 'agent-hub-submissions';
@@ -251,29 +271,84 @@ async function buildSubmission() {
   const profile = stored.find(file => file.path.endsWith('.agent.md'));
   const gitlab = Number(value('#pub-gitlab'));
   const kind = $('#pub-kind').value;
+  const agentType = value('#pub-agent-type');
+  if (kind === 'applications' && !AgentCatalog.agentTypes.includes(agentType)) return 'Choisissez une typologie d’agent.';
   return { id, name: value('#pub-name'), description: value('#pub-description'), owner: value('#pub-owner'), version,
     visibility: 'public', category: value('#pub-category'), status: 'published', review_status: 'pending', kind, local: true,
     technologies: value('#pub-technologies').split(',').map(t => t.trim()).filter(Boolean),
     agent_profile: profile?.path || stored[0].path, source_path: `${kind}/${id}`, reviews: [], download: null,
     readme: readme?.content || value('#pub-description'), files: stored,
-    ...(kind === 'applications' ? { gitlab_project_id: Number.isInteger(gitlab) && gitlab > 0 ? gitlab : 1 } : {}) };
+    ...(kind === 'applications' ? { gitlab_project_id: Number.isInteger(gitlab) && gitlab > 0 ? gitlab : 1,
+      agent_type: agentType } : {}) };
 }
-$('#upload-button').onclick = () => { $('#publish-form').reset(); $('#pub-error').textContent = ''; $('#publish-dialog').showModal(); };
+const TOKEN_KEY = 'agent-hub-token';
+const b64 = text => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+function fiche(item) {
+  const q = value => JSON.stringify(value);
+  const lines = [`id: ${item.id}`, `name: ${q(item.name)}`, `description: ${q(item.description)}`, `owner: ${q(item.owner)}`,
+    `version: ${item.version}`, 'visibility: public', `category: ${q(item.category)}`, `technologies: ${q(item.technologies)}`,
+    `agent_profile: ${item.agent_profile}`, 'status: published', 'review_status: pending'];
+  if (item.kind === 'applications') {
+    lines.push(`agent_type: ${q(item.agent_type)}`, `gitlab_project_id: ${item.gitlab_project_id}`);
+  }
+  return lines.join('\n') + '\n';
+}
+async function createPullRequest(item, token) {
+  const [, owner, repo] = new URL(state.data.repository_url).pathname.split('/');
+  const base = state.data.branch || 'main';
+  const api = async (path, method = 'GET', body) => {
+    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/${path}`, {
+      method, body: body && JSON.stringify(body),
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(response.status === 401 || response.status === 403 || response.status === 404 ?
+      'Jeton refusé ou droits insuffisants (contenu et pull requests en écriture).' : data.message || `GitHub HTTP ${response.status}`);
+    return data;
+  };
+  const branch = `publication/${item.id}-${Date.now().toString(36)}`;
+  const head = await api(`git/ref/heads/${encodeURIComponent(base)}`);
+  await api('git/refs', 'POST', { ref: `refs/heads/${branch}`, sha: head.object.sha });
+  const folder = `${item.kind}/${item.id}`;
+  const entries = [...item.files, { path: item.kind === 'solutions' ? 'solution.yaml' : 'application.yaml', content: fiche(item) }];
+  for (const file of entries) {
+    await api(`contents/${folder}/${file.path.split('/').map(encodeURIComponent).join('/')}`, 'PUT',
+      { message: `Publier ${item.id} : ${file.path}`, content: b64(file.content), branch });
+  }
+  const pr = await api('pulls', 'POST', { title: `Publier l’agent ${item.name}`, head: branch, base,
+    body: `Agent proposé depuis la vitrine par ${item.owner}.\n\nStatut : en attente de revue. À relire avant fusion.` });
+  return pr.html_url;
+}
+$('#upload-button').onclick = () => {
+  $('#publish-form').reset(); $('#pub-error').textContent = '';
+  updateAgentTypeField();
+  $('#pub-token').value = window.localStorage.getItem(TOKEN_KEY) || '';
+  $('#publish-dialog').showModal();
+};
 $('#close-publish').onclick = () => $('#publish-dialog').close();
 $('#publish-form').addEventListener('submit', async event => {
   event.preventDefault();
+  const submit = event.submitter;
+  const token = $('#pub-token').value.trim();
   let result;
   try { result = await buildSubmission(); }
   catch (error) { result = error.message; }
   if (typeof result === 'string') { $('#pub-error').textContent = result; return; }
-  try { saveSubmissions([...localSubmissions(), result]); }
-  catch { $('#pub-error').textContent = 'Stockage local plein : réduisez la taille des fichiers.'; return; }
+  if (!token) { $('#pub-error').textContent = 'Renseignez votre jeton GitHub pour créer la pull request.'; return; }
+  submit.disabled = true; submit.textContent = 'Création de la pull request…';
+  try { result.pr_url = await createPullRequest(result, token); }
+  catch (error) { $('#pub-error').textContent = error.message; return; }
+  finally { submit.disabled = false; submit.textContent = 'Publier'; }
+  window.localStorage.setItem(TOKEN_KEY, token);
+  try { saveSubmissions([...localSubmissions(), result]); } catch { /* La pull request existe déjà. */ }
   $('#publish-dialog').close();
   await load();
   state.kind = result.kind;
   render();
-  toast(`« ${result.name} » publié, en attente de revue.`);
-});async function start() {
+  toast(`Pull request créée pour « ${result.name} ».`);
+  window.open(result.pr_url, '_blank', 'noopener');
+});
+async function start() {
   try { await load(); }
   catch (error) {
     $('#result-count').textContent = 'Catalogue indisponible';
