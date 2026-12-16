@@ -116,11 +116,14 @@ def validate_plugin_files(folder, paths):
     for path in paths:
         relative = path.relative_to(folder).as_posix()
         normalized = relative.casefold()
-        if '.github/workflows/' in normalized or normalized.startswith('.github/workflows/'):
+        if re.search(r'(^|/)\.github/workflows(?:/|$)', normalized):
             raise ValueError(f'{path}: .github/workflows est interdit dans un plugin')
         if normalized in ('plugin.json', 'agenthub.json', 'readme.md', 'changelog.md',
                           'license', 'license.md', 'license.txt'):
             pass
+        elif normalized.startswith('source/'):
+            source_files = True
+            continue
         elif normalized.startswith('.github/'):
             source_files = True
         elif normalized.startswith('skills/'):
@@ -158,7 +161,7 @@ def validate_plugin_files(folder, paths):
         if not any(path.parent == skill_directory and path.name.casefold() == 'skill.md' for path in paths):
             raise ValueError(f'{skill_directory}: SKILL.md manquant')
     if not profiles and not skill_directories and not source_files:
-        raise ValueError(f'{folder}: ajoutez au moins un profil d’agent, un skill ou un fichier .github')
+        raise ValueError(f'{folder}: ajoutez au moins un profil d’agent, un skill ou un fichier source')
     return profiles, bool(profiles or skill_directories)
 
 
@@ -217,10 +220,22 @@ def read_plugins(root=ROOT):
                                        any(not isinstance(value, dict) for value in plugin['extensions'].values())):
             raise ValueError(f'{plugin_path}: extensions doit contenir des objets par namespace')
         catalog = json.loads(catalog_path.read_text(encoding='utf-8'))
-        if not isinstance(catalog, dict) or set(catalog) - {'status', 'visibility', 'agents', 'agent_type'}:
+        if not isinstance(catalog, dict) or set(catalog) - {'status', 'visibility', 'agents', 'agent_type', 'readme'}:
             raise ValueError(f'{catalog_path}: métadonnées de vitrine invalides')
         if catalog.get('status') not in ('draft', 'published') or catalog.get('visibility') not in ('public', 'private'):
             raise ValueError(f'{catalog_path}: status ou visibility invalide')
+        readme_path = folder / 'README.md'
+        if 'readme' in catalog:
+            if not isinstance(catalog['readme'], str):
+                raise ValueError(f'{catalog_path}: chemin README invalide')
+            readme_relative = safe_relative(catalog['readme'])
+            if not str(readme_relative).startswith('source/') or not (folder / readme_relative).is_file():
+                raise ValueError(f'{catalog_path}: README source introuvable')
+            readme_path = folder / readme_relative
+            try:
+                readme_path.read_text(encoding='utf-8')
+            except UnicodeDecodeError as error:
+                raise ValueError(f'{catalog_path}: README source doit être en UTF-8') from error
         agent_specs = catalog.get('agents')
         if not isinstance(agent_specs, list):
             raise ValueError(f'{catalog_path}: agents doit être une liste')
@@ -292,6 +307,8 @@ def read_plugins(root=ROOT):
         if catalog['status'] == 'published':
             if installable:
                 marketplace_plugins.append({'folder': folder, 'manifest': plugin, 'catalog': catalog})
+            for entry in plugin_agents:
+                entry['_readme_path'] = readme_path
             agent_entries.extend(plugin_agents)
     agent_ids = [entry['id'] for entry in agent_entries]
     if len(agent_ids) != len(set(agent_ids)):
@@ -545,7 +562,7 @@ def build(root=ROOT, audience='public'):
         record['review_status'] = verdicts[-1] if verdicts else entry.get('review_status', 'published')
         record['reviews'] = entry_reviews
         record['download'] = 'downloads/' + package(entry, dist / 'downloads')
-        record['readme'] = (entry['_folder'] / 'README.md').read_text(encoding='utf-8')
+        record['readme'] = entry.get('_readme_path', entry['_folder'] / 'README.md').read_text(encoding='utf-8')
         record['files'] = []
         for path in entry['_files']:
             relative = path.relative_to(entry['_folder']).as_posix()

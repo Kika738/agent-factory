@@ -1,6 +1,6 @@
 # Contribuer au marketplace d’agents
 
-Depuis le formulaire, sélectionnez un dossier contenant `README.md` et `.github/`, puis renseignez le nom, la description, la typologie et la visibilité. Le site conserve les fichiers originaux et prépare les profils directs et les skills compatibles pour Copilot CLI. Les autres fichiers sont disponibles dans le ZIP pour installation manuelle. Voir [Soumission depuis le site](README.md#soumission-depuis-le-site). Pour une contribution directe par pull request, suivez les étapes ci-dessous.
+Depuis le formulaire, sélectionnez un dossier de structure libre, puis renseignez le nom, la description, la typologie et la visibilité. Le site conserve les fichiers originaux sous `source/` et prépare les profils directs et skills d’un dossier `.github/` unique pour Copilot CLI. Les autres fichiers sont disponibles dans le ZIP pour installation manuelle. Les workflows restent interdits. Voir [Soumission depuis le site](README.md#soumission-depuis-le-site). Pour une contribution directe par pull request, suivez les étapes ci-dessous.
 
 1. Créez une branche de travail.
 2. Créez `plugins/<nom-du-plugin>/` avec `plugin.json`, `agenthub.json` et `README.md`.

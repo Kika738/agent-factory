@@ -145,6 +145,46 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
         self.assertEqual(data['marketplace']['plugins'], [])
         self.assertEqual(data['marketplace_plugins'], [])
 
+    def test_nested_source_readme_and_files_are_preserved(self):
+        folder = self.plugin()
+        source = folder / 'source' / 'agentic_migration_gatape'
+        (source / '.github').mkdir(parents=True)
+        (source / '.github' / 'AGENTS.md').write_bytes(b'\xff\x00')
+        (source / '.github' / 'agents').mkdir()
+        shutil.copyfile(folder / 'com.github.copilot' / 'agents' / 'reviewer.agent.md',
+                        source / '.github' / 'agents' / 'reviewer.agent.md')
+        (source / 'README.md').write_text('# Nested documentation\n', encoding='utf-8')
+        (source / 'plugin.json').write_text('Original manifest', encoding='utf-8')
+        metadata_path = folder / 'agenthub.json'
+        metadata = json.loads(metadata_path.read_text())
+        metadata['readme'] = 'source/agentic_migration_gatape/README.md'
+        metadata_path.write_text(json.dumps(metadata))
+        output = build(self.root)
+        data = json.loads((output / 'data/catalog.json').read_text(encoding='utf-8'))
+        self.assertEqual(data['items'][0]['readme'], '# Nested documentation\n')
+        self.assertTrue(data['items'][0]['plugin_installable'])
+        archive = next((output / 'downloads').glob('*.zip'))
+        with zipfile.ZipFile(archive) as package:
+            self.assertEqual(package.read('review-tools-reviewer/source/agentic_migration_gatape/.github/AGENTS.md'),
+                             b'\xff\x00')
+            self.assertEqual(package.read('review-tools-reviewer/source/agentic_migration_gatape/plugin.json'),
+                             b'Original manifest')
+            self.assertEqual(package.read(
+                'review-tools-reviewer/source/agentic_migration_gatape/.github/agents/reviewer.agent.md'),
+                package.read('review-tools-reviewer/com.github.copilot/agents/reviewer.agent.md'))
+        metadata['readme'] = '../site.yaml'
+        metadata_path.write_text(json.dumps(metadata))
+        with self.assertRaisesRegex(ValueError, 'Chemin relatif invalide'):
+            read_entries(self.root)
+
+    def test_nested_source_workflow_is_rejected(self):
+        folder = self.plugin()
+        workflow = folder / 'source' / 'nested' / '.github' / 'workflows' / 'ci.yml'
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text('name: forbidden\n')
+        with self.assertRaisesRegex(ValueError, r'\.github/workflows'):
+            read_entries(self.root)
+
     def test_private_and_draft_plugins_do_not_leak_into_public_marketplace(self):
         self.plugin('private-plugin', visibility='private')
         self.plugin('draft-plugin', status='draft')

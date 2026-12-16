@@ -84,12 +84,12 @@ window.AgentCatalog = (() => {
       const path = file.path.toLocaleLowerCase('en');
       if (byPath.has(path)) throw new Error(`Chemin de fichier dupliqué : ${file.path}`);
       byPath.set(path, file);
-      if (path === '.github/workflows' || path.startsWith('.github/workflows/')) {
+      if (/(^|\/)\.github\/workflows(?:\/|$)/.test(path)) {
         throw new Error('Les fichiers .github/workflows ne peuvent pas être publiés dans un plugin.');
       }
       const rootFile = ['plugin.json', 'agenthub.json', 'readme.md', 'changelog.md',
         'license', 'license.md', 'license.txt'].includes(path);
-      if (!rootFile && !path.startsWith('.github/') && !path.startsWith('skills/') &&
+      if (!rootFile && !path.startsWith('source/') && !path.startsWith('.github/') && !path.startsWith('skills/') &&
           !path.startsWith('com.github.copilot/agents/')) {
         throw new Error(`Chemin non pris en charge dans un plugin : ${file.path}`);
       }
@@ -137,8 +137,9 @@ window.AgentCatalog = (() => {
       throw new Error('Un package sans profil d’agent doit déclarer agent_type.');
     }
     validatePackageFiles(files);
-    if (!files.some(file => isPackageContentPath(file.path) || file.path.toLocaleLowerCase('en').startsWith('.github/'))) {
-      throw new Error('Ajoutez au moins un fichier dans .github/.');
+    if (!files.some(file => isPackageContentPath(file.path) ||
+        /^(?:source|\.github)\//i.test(file.path))) {
+      throw new Error('Ajoutez au moins un fichier au package.');
     }
     return { plugin, metadata };
   }
@@ -148,13 +149,9 @@ window.AgentCatalog = (() => {
     if (parts.length < 2 || parts.some(part => !part || part === '.' || part === '..')) {
       throw new Error(`Chemin de fichier invalide : ${relativePath}`);
     }
-    const path = parts.slice(1).join('/');
-    const lower = path.toLocaleLowerCase('en');
-    if (lower === '.github/workflows' || lower.startsWith('.github/workflows/')) {
+    const path = (parts[0].toLocaleLowerCase('en') === '.github' ? parts : parts.slice(1)).join('/');
+    if (/(^|\/)\.github\/workflows(?:\/|$)/i.test(path)) {
       throw new Error('Les fichiers .github/workflows sont interdits.');
-    }
-    if (lower !== 'readme.md' && !lower.startsWith('.github/')) {
-      throw new Error(`Placez ce fichier sous .github/ ou retirez-le du dossier : ${path}`);
     }
     return path;
   }
@@ -175,37 +172,56 @@ window.AgentCatalog = (() => {
       if (seen.has(lower)) throw new Error(`Chemin dupliqué : ${file.path}`);
       seen.add(lower);
     }
-    const readme = files.find(file => file.path === 'README.md');
-    if (!readme || typeof readme.content !== 'string') throw new Error('Ajoutez un README.md en UTF-8 à la racine du dossier.');
-    if (!files.some(file => file.path.startsWith('.github/'))) throw new Error('Ajoutez au moins un fichier sous .github/.');
-    validatePackageFiles(files);
+    if (!files.length) throw new Error('Ajoutez au moins un fichier au package.');
+    const readmes = files.filter(file => /(?:^|\/)readme\.md$/i.test(file.path) &&
+      typeof file.content === 'string');
+    const readme = readmes.find(file => file.path.toLocaleLowerCase('en') === 'readme.md') ||
+      (readmes.length === 1 ? readmes[0] : null);
+    const fallbackReadme = '# Agent Hub\n\nConsultez les fichiers du dossier source.\n';
+    const githubRoots = new Set(files.map(file => {
+      const parts = file.path.split('/');
+      const index = parts.findIndex(part => part === '.github');
+      return index < 0 ? null : parts.slice(0, index + 1).join('/');
+    }).filter(Boolean));
+    const githubRoot = githubRoots.size === 1 ? [...githubRoots][0] : null;
+    const skillRoots = new Set(files.map(file => {
+      if (!githubRoot || !file.path.startsWith(`${githubRoot}/skills/`)) return null;
+      const relative = file.path.slice(githubRoot.length + 1);
+      const parts = relative.split('/');
+      return parts.length === 3 && parts[2] === 'SKILL.md' ? parts[1] : null;
+    }).filter(Boolean));
     const profiles = [];
     const adapted = [];
     for (const file of files) {
-      const parts = file.path.split('/');
-      if (parts.length === 3 && parts[0] === '.github' && parts[1] === 'agents' && parts[2].endsWith('.agent.md')) {
-        const path = `com.github.copilot/agents/${parts[2]}`;
+      const relative = githubRoot && file.path.startsWith(`${githubRoot}/`) ?
+        file.path.slice(githubRoot.length + 1) : '';
+      const parts = relative.split('/');
+      if (parts.length === 2 && parts[0] === 'agents' && parts[1].endsWith('.agent.md')) {
+        const path = `com.github.copilot/agents/${parts[1]}`;
         profiles.push({ profile: path, agent_type: agentType });
         adapted.push({ ...file, path });
-      } else if (file.path.startsWith('.github/skills/')) {
-        adapted.push({ ...file, path: file.path.slice('.github/'.length) });
+      } else if (parts[0] === 'skills' && skillRoots.has(parts[1])) {
+        adapted.push({ ...file, path: relative });
       }
     }
-    const hasSkills = adapted.some(file => /^skills\/[^/]+\/SKILL\.md$/i.test(file.path));
+    const hasSkills = skillRoots.size > 0;
     const installable = profiles.length > 0 || hasSkills;
     const plugin = {
       $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
       name: pluginName, description: description.trim(), version: '1.0.0', author: { name: author.trim() },
     };
     const metadata = { status: 'published', visibility, agents: profiles,
-      ...(!profiles.length ? { agent_type: agentType } : {}) };
+      ...(!profiles.length ? { agent_type: agentType } : {}),
+      ...(readme ? { readme: `source/${readme.path}` } : {}) };
     const result = [
       { path: 'plugin.json', content: JSON.stringify(plugin, null, 2) + '\n' },
       { path: 'agenthub.json', content: JSON.stringify(metadata, null, 2) + '\n' },
-      ...files, ...adapted,
+      { path: 'README.md', content: fallbackReadme },
+      ...files.map(file => ({ ...file, path: `source/${file.path}` })), ...adapted,
     ];
     validatePluginPackage(result);
-    return { name: name.trim(), description: description.trim(), plugin, metadata, files: result, installable };
+    return { name: name.trim(), description: description.trim(), plugin, metadata, files: result,
+      readme: readme ? readme.content : fallbackReadme, installable };
   }
 
   function agentFrontmatterValue(lines, key) {

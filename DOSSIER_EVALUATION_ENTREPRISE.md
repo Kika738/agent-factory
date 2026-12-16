@@ -51,13 +51,13 @@ Aucun fichier `CODEOWNERS` n’a été trouvé. Aucun dossier `reviews/` ni exem
 
 ### Fonctionnement du formulaire et traitement des données
 
-- Pour proposer un agent GitHub Copilot, l’utilisateur fournit un fichier `.agent.md`. Le nom et la description sont lus dans son frontmatter ; l’utilisateur choisit une typologie obligatoire et la visibilité. Les typologies proposées sont **Développement**, **Tests/QA**, **Architecture**, **Data** et **Sécurité**.
-- Le site génère le plugin Copilot CLI et ses fichiers `plugin.json`, `agenthub.json` et `README.md`, puis place le profil sous `com.github.copilot/agents/`. La CI contrôle le profil, sa typologie et les chemins avant fusion.
+- Pour proposer un package, l’utilisateur sélectionne un dossier de structure libre et renseigne son nom, sa description, sa typologie et sa visibilité. Les typologies proposées sont **Développement**, **Tests/QA**, **Architecture**, **Data** et **Sécurité**.
+- Le site conserve les fichiers originaux sous `source/` et génère les manifests. Avec un unique dossier `.github/`, ses profils directs et skills sont copiés vers les emplacements du plugin Copilot CLI ; les autres fichiers nécessitent une installation manuelle. Sans composant adapté, le package reste dans la vitrine et le ZIP, mais pas dans le marketplace.
 - Le formulaire encode les fichiers générés en octets, les ajoute sous `plugins/<id>/` et met à jour `.github/plugin/marketplace.json`.
 - Le navigateur appelle directement l’API GitHub : création d’une branche `publication/<id>-…`, envoi des fichiers et du manifest, puis ouverture d’une pull request. Il n’y a pas de service backend intermédiaire.
 - Un jeton GitHub fine-grained avec les permissions d’écriture **Contents** et **Pull requests** est saisi dans le navigateur, conservé dans `localStorage` et envoyé à l’API GitHub. La soumission locale en attente et l’URL de pull request sont également conservées. Ce choix et sa durée de conservation doivent être acceptés par la politique de l’organisation.
 - Le plugin en attente n’est pas ajouté au navigateur local comme s’il était publié. Il apparaît dans le marketplace et sur le site après fusion de la pull request et reconstruction.
-- Le générateur valide les manifestes, profils, README, chemins autorisés, liens locaux, liens symboliques et métadonnées des skills. Il rejette `.github/workflows/`. Les contenus sont affichés en texte, et les fichiers binaires ou dépassant la limite de prévisualisation restent accessibles dans le ZIP.
+- Le générateur valide les manifestes, profils adaptés, chemins, liens locaux des composants adaptés, liens symboliques et métadonnées des skills. Les liens Markdown des fichiers originaux sous `source/` ne sont pas validés. Il rejette `.github/workflows/`, y compris dans les sous-dossiers. Les fichiers binaires ou dépassant la limite de prévisualisation restent accessibles dans le ZIP.
 - Les hooks, scripts et configurations MCP conservés sous `.github/` ne sont pas automatiquement activés ni audités par le portail. Les scripts de skills peuvent être utilisés par un client après installation ; une revue renforcée reste nécessaire.
 
 ### Typologie des agents et exemple d’avis
@@ -154,7 +154,7 @@ Ces paramètres sont des réglages de l’organisation et ne peuvent pas être d
 - Navigation entre solutions et agents issus de plugins ; l’onglet Agents présente des cartes de typologie avant d’afficher les profils associés.
 - Cartes avec technologies, statut de revue et moyenne des notes lorsqu’elle existe.
 - Fiche détaillée avec métadonnées, README, fichiers, aperçu texte, copie de contenu et téléchargement ZIP.
-- Soumission d’un dossier avec son README et son arborescence `.github/` ; les profils et skills compatibles sont préparés pour le marketplace, les autres fichiers restent accessibles dans le ZIP.
+- Soumission d’un dossier de structure libre ; les profils et skills compatibles sont préparés pour le marketplace, les fichiers originaux restent accessibles dans le ZIP.
 - Commandes GitHub Copilot CLI affichées sur une fiche pour ajouter le marketplace, installer le plugin et le mettre à jour.
 - Dialogues pour le guide, la fiche et la publication ; thème clair/sombre mémorisé localement.
 - Ouverture de ressources locales ou clonage dans VS Code, sans lancement automatique de l’agent.
@@ -167,7 +167,7 @@ Ces paramètres sont des réglages de l’organisation et ne peuvent pas être d
 | Filtres dédiés par technologie et équipe | Non présents ; ces valeurs sont recherchables en texte, mais ne sont pas des filtres structurés. |
 | Fiche : description, équipe, version | Présents pour les plugins ; cas d’usage, exemple de demande, limites et prérequis structurés restent à ajouter. |
 | Package et démarrage | Fiche avec ZIP et commandes officielles `copilot plugin marketplace add`, `copilot plugin install` et `copilot plugin update`. |
-| Contribution par pull request | Pour un agent GitHub Copilot, le formulaire accepte un fichier `.agent.md`, génère le plugin et utilise un jeton GitHub stocké dans `localStorage`. |
+| Contribution par pull request | Le formulaire accepte un dossier de structure libre, prépare les composants compatibles et utilise un jeton GitHub stocké dans `localStorage`. |
 | Validation automatique | Validation de `plugin.json`, `agenthub.json`, profils, typologies, skills, chemins et liens locaux ; rejet des workflows embarqués ; contrôle CI du marketplace généré. |
 | Liste de revue et approbation par gestionnaire | `review_status: pending` et revue par pull request existent ; les critères, approbateurs et protections de branche effectives sont à confirmer. |
 | Accès entreprise, protection de `main`, détection de secrets | À configurer ou confirmer dans GitHub ; non garantis par le code du portail. |

@@ -113,8 +113,8 @@ const folderFiles = [
 const folderPlugin = catalog.createAgentFolderPlugin({files:folderFiles, name:'Review', description:'Review package',
   agentType:'Tests/QA', visibility:'private', author:'Team'});
 assert.equal(folderPlugin.installable, true);
-assert.equal(folderPlugin.files.find(file => file.path === 'README.md').content, '# Documentation originale\n');
-assert.equal(folderPlugin.files.find(file => file.path === '.github/prompts/review.prompt.md').content, 'Review this.');
+assert.equal(folderPlugin.readme, '# Documentation originale\n');
+assert.equal(folderPlugin.files.find(file => file.path === 'source/.github/prompts/review.prompt.md').content, 'Review this.');
 assert.equal(folderPlugin.files.find(file => file.path === 'skills/review/references/checklist.txt').base64, 'AAEC');
 assert.equal(folderPlugin.files.find(file => file.path === 'com.github.copilot/agents/reviewer.agent.md').content,
   folderFiles[1].content);
@@ -123,8 +123,36 @@ const manualPlugin = catalog.createAgentFolderPlugin({files:[folderFiles[0], fol
 assert.equal(manualPlugin.installable, false);
 assert.equal(manualPlugin.metadata.agent_type, 'Tests/QA');
 assert.throws(() => catalog.normalizeAgentFolderPath('package/.github/workflows/build.yml'), /workflows/);
-assert.throws(() => catalog.createAgentFolderPlugin({files:[folderFiles[4]], name:'Manual',
-  description:'Manual files', agentType:'Tests/QA', visibility:'private', author:'Team'}), /README\.md/);
+const nestedPlugin = catalog.createAgentFolderPlugin({files:[
+  {path:'agentic_migration_gatape/.github/AGENTS.md', content:'Instructions'},
+  {path:'agentic_migration_gatape/README.md', content:'# Documentation'},
+  {path:'agentic_migration_gatape/.github/agents/a.agent.md', content:folderFiles[1].content},
+  {path:'other/asset.bin', content:null, base64:'AAEC'},
+  {path:'plugin.json', content:'original manifest'},
+], name:'Nested', description:'Nested package', agentType:'Tests/QA', visibility:'private', author:'Team'});
+assert.equal(nestedPlugin.readme, '# Documentation');
+assert.equal(nestedPlugin.metadata.readme, 'source/agentic_migration_gatape/README.md');
+assert.equal(nestedPlugin.files.find(f => f.path === 'source/agentic_migration_gatape/.github/AGENTS.md').content, 'Instructions');
+assert.equal(nestedPlugin.files.find(f => f.path === 'source/plugin.json').content, 'original manifest');
+assert.equal(nestedPlugin.files.find(f => f.path === 'source/other/asset.bin').base64, 'AAEC');
+assert.equal(nestedPlugin.installable, true);
+const multipleRoots = catalog.createAgentFolderPlugin({files:[
+  {path:'one/.github/agents/a.agent.md', content:folderFiles[1].content},
+  {path:'two/.github/agents/b.agent.md', content:folderFiles[1].content},
+], name:'Multiple', description:'Multiple trees', agentType:'Data', visibility:'private', author:'Team'});
+assert.equal(multipleRoots.installable, false);
+assert.equal(multipleRoots.files.filter(f => f.path.startsWith('source/')).length, 2);
+assert.equal(multipleRoots.metadata.readme, undefined);
+const incompleteSkill = catalog.createAgentFolderPlugin({files:[
+  {path:'.github/skills/partial/references/note.md', content:'Notes'},
+], name:'Incomplete', description:'Incomplete skill', agentType:'Data', visibility:'private', author:'Team'});
+assert.equal(incompleteSkill.installable, false);
+assert.equal(incompleteSkill.files.find(f => f.path === 'source/.github/skills/partial/references/note.md').content, 'Notes');
+assert.equal(incompleteSkill.files.some(f => f.path.startsWith('skills/')), false);
+assert.equal(catalog.normalizeAgentFolderPath('selected/agentic_migration_gatape/.github/AGENTS.md'),
+  'agentic_migration_gatape/.github/AGENTS.md');
+assert.throws(() => catalog.normalizeAgentFolderPath('package/nested/.github/workflows/build.yml'), /workflows/);
+assert.equal(catalog.normalizeAgentFolderPath('.github/AGENTS.md'), '.github/AGENTS.md');
 assert.equal(catalog.normalizeAgentFolderPath('package/.github/prompts/test.prompt.md'),
   '.github/prompts/test.prompt.md');
 assert.equal(catalog.isPackageContentPath('README.md'), false);

@@ -83,7 +83,7 @@
   <dialog id="publish-dialog" aria-labelledby="publish-title">
     <button class="close" id="close-publish" aria-label="Fermer">×</button>
     <h2 id="publish-title">Proposer un agent</h2>
-    <p class="small">Choisissez le dossier contenant votre README et votre dossier .github. Agent Hub conserve son arborescence et ouvre une <strong>pull request</strong> pour revue.</p>
+    <p class="small">Choisissez votre dossier. Agent Hub conserve ses fichiers et leur arborescence, puis ouvre une <strong>pull request</strong> pour revue.</p>
     <form id="publish-form" class="upload-form">
       <select id="pub-kind" aria-label="Type"><option value="plugins">Agent Copilot</option><option value="solutions">Solution partageable</option></select>
       <div id="pub-metadata-fields">
@@ -112,8 +112,8 @@
           <option value="private">Privé</option>
         </select>
         <p class="small">Public rendra l’agent visible sur le site. « Privé » ne protège pas les fichiers si le dépôt GitHub est public. N’incluez aucun secret, mot de passe ou donnée client.</p>
-        <p class="small">Les profils directs dans .github/agents/ et les skills sont copiés pour Copilot CLI ; vérifiez leurs références après adaptation. Les autres fichiers restent dans le dossier original pour installation manuelle. Les workflows sont interdits. Les hooks, scripts et serveurs MCP demandent une revue renforcée.</p>
-        <label class="small" for="pub-agent-folder">Dossier racine contenant README.md et .github/ (200 Ko maximum par fichier)</label>
+        <p class="small">Avec un seul dossier .github, ses profils directs et les skills ayant un SKILL.md sont copiés pour Copilot CLI ; vérifiez leurs références. Les autres fichiers restent disponibles pour installation manuelle. Sans .github ou s’il y en a plusieurs, aucun composant n’est copié. Le README à la racine, ou unique dans le dossier, est affiché sur la fiche. Les workflows sont interdits. Les hooks, scripts et serveurs MCP demandent une revue renforcée.</p>
+        <label class="small" for="pub-agent-folder">Dossier à proposer (200 Ko maximum par fichier)</label>
         <input id="pub-agent-folder" type="file" multiple webkitdirectory>
       </div>
       <label class="small" id="pub-files-label" for="pub-files">Sélectionnez le dossier racine du package ; l’arborescence est conservée. Chaque fichier doit faire au plus 200 Ko.</label>

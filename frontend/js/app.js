@@ -231,10 +231,11 @@ function openDetail(item) {
     } catch { repositorySlug = ''; }
   }
   commandPanel.hidden = !item.plugin_id || item.plugin_installable === false || !repositorySlug || !state.data.marketplace_name;
-  $('#package-compatibility').hidden = !item.plugin_id || !item.files.some(file => file.path.startsWith('.github/'));
+  $('#package-compatibility').hidden = !item.plugin_id || !item.files.some(file =>
+    file.path.startsWith('source/') || file.path.startsWith('.github/'));
   $('#package-compatibility').textContent = item.plugin_installable === false ?
-    'Ce package ne contient aucun composant compatible avec le plugin Copilot CLI. Téléchargez le ZIP pour récupérer son dossier .github.' :
-    'Les agents et skills adaptés sont disponibles dans le plugin : vérifiez leurs références. Les autres fichiers du dossier .github sont conservés dans le ZIP et nécessitent une installation manuelle.';
+    'Aucun composant n’a été adapté pour Copilot CLI. Téléchargez le ZIP pour récupérer les fichiers originaux.' :
+    'Les agents et skills adaptés sont disponibles dans le plugin : vérifiez leurs références. Les fichiers originaux sont conservés dans le ZIP ; les autres composants nécessitent une installation manuelle.';
   if (item.plugin_id) {
     const marketplace = state.data.marketplace_name;
     $('#marketplace-add-command').textContent = `copilot plugin marketplace add ${repositorySlug}`;
@@ -358,7 +359,7 @@ async function buildSubmission() {
   const kind = $('#pub-kind').value;
   if (kind === 'plugins') {
     const selected = [...$('#pub-agent-folder').files];
-    if (!selected.length) return 'Choisissez le dossier contenant README.md et .github/.';
+    if (!selected.length) return 'Choisissez un dossier contenant au moins un fichier.';
     if (selected.some(file => file.size > 200 * 1024)) return 'Chaque fichier doit faire au plus 200 Ko.';
     const uploaded = await Promise.all(selected.map(file =>
       readFile(file, AgentCatalog.normalizeAgentFolderPath(file.webkitRelativePath))));
@@ -396,7 +397,7 @@ async function buildSubmission() {
       kind: 'plugins',
       technologies: [],
       source_path: `plugins/${plugin.name}`,
-      readme: files.find(entry => entry.path === 'README.md').content,
+      readme: generated.readme,
       files,
     };
   }
@@ -510,7 +511,7 @@ async function createPullRequest(item, token) {
     title: item.kind === 'plugins' ? `Proposer l’agent ${item.name}` : `Publier l’agent ${item.name}`,
     head: branch, base,
     body: item.kind === 'plugins' ?
-      `Package proposé depuis la vitrine par ${item.owner}. Le dossier .github et le README sont conservés ; les agents et skills compatibles sont copiés pour Copilot CLI. Les autres fichiers nécessitent une installation manuelle.\n\nVérifiez les références des fichiers adaptés, la typologie, la visibilité et le marketplace. Les hooks, scripts et configurations MCP nécessitent une revue renforcée avant fusion.` :
+      `Package proposé depuis la vitrine par ${item.owner}. L’arborescence originale est conservée sous source/ ; les composants compatibles sont copiés pour Copilot CLI. Les autres fichiers nécessitent une installation manuelle.\n\nVérifiez les références des fichiers adaptés, la typologie, la visibilité et le marketplace. Les hooks, scripts et configurations MCP nécessitent une revue renforcée avant fusion.` :
       `Contenu proposé depuis la vitrine par ${item.owner}.\n\nÀ relire avant fusion.`,
   });
   return pr.html_url;
