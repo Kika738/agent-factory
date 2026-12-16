@@ -18,14 +18,14 @@
     <span class="topnote">Le savoir-faire des équipes, dans GitHub Copilot.</span>
     <div class="topbar-actions">
       <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Thème sombre" title="Basculer le thème clair ou sombre"><span class="theme-toggle-track" aria-hidden="true"></span><span>Thème sombre</span></button>
-      <button class="text-button" id="upload-button">Proposer un plugin +</button>
+      <button class="text-button" id="upload-button">Proposer un agent +</button>
       <button class="text-button" id="guide-button">Comment ça marche ↗</button>
     </div>
   </header>
   <main>
     <section class="hero">
       <span class="eyebrow">LE CATALOGUE DES ÉQUIPES</span>
-      <h1>Le bon agent pour votre prochain evolution/renovation.</h1>
+      <h1>Agent Hub : un univers d’agents, une infinité de possibilités.</h1>
       <p>Explorez les solutions partageables et trouvez un agent selon sa typologie.</p>
       <span class="integration">GitHub Copilot · Agents, skills & assets</span>
     </section>
@@ -64,6 +64,7 @@
       <div class="actions"><a class="secondary" id="open-profile" aria-disabled="true">Ouvrir le profil .agent.md ↗</a><a class="secondary" id="open-folder" aria-disabled="true">Ouvrir le dossier ↗</a></div>
       <p class="small">Les liens ouvrent VS Code après accord du navigateur. Ils ne lancent aucun agent. Le chemin local doit déjà exister.</p>
     </section>
+    <p id="package-compatibility" class="small" hidden></p>
     <section id="plugin-commands" class="callout" hidden>
       <h3>Installer avec GitHub Copilot CLI</h3>
       <p class="small">Ajoutez le marketplace une seule fois, puis installez ou mettez à jour ce plugin.</p>
@@ -81,10 +82,10 @@
   </dialog>
   <dialog id="publish-dialog" aria-labelledby="publish-title">
     <button class="close" id="close-publish" aria-label="Fermer">×</button>
-    <h2 id="publish-title">Proposer un plugin Copilot CLI</h2>
-    <p class="small">Une <strong>pull request</strong> est ouverte pour revue. Les plugins Copilot CLI apparaissent dans le catalogue après validation et fusion.</p>
+    <h2 id="publish-title">Proposer un agent</h2>
+    <p class="small">Choisissez le dossier contenant votre README et votre dossier .github. Agent Hub conserve son arborescence et ouvre une <strong>pull request</strong> pour revue.</p>
     <form id="publish-form" class="upload-form">
-      <select id="pub-kind" aria-label="Type"><option value="plugins">Plugin GitHub Copilot CLI</option><option value="solutions">Solution partageable</option></select>
+      <select id="pub-kind" aria-label="Type"><option value="plugins">Agent Copilot</option><option value="solutions">Solution partageable</option></select>
       <div id="pub-metadata-fields">
         <input id="pub-name" placeholder="Nom de l’agent" required>
         <textarea id="pub-description" rows="2" placeholder="Description" required></textarea>
@@ -98,14 +99,30 @@
         <input id="pub-version" placeholder="Version (0.1.0)">
         <input id="pub-gitlab" type="number" min="1" placeholder="ID projet GitLab (applications)">
       </div>
-      <p id="plugin-upload-help" class="small" hidden>Choisissez le dossier du plugin contenant plugin.json, agenthub.json, README.md, skills/ et/ou com.github.copilot/agents/. Les manifests définissent le nom, la version et les typologies. Chaque fichier doit faire au plus 200 Ko.</p>
-      <label class="small" for="pub-files">Sélectionnez le dossier racine du package ; l’arborescence est conservée. Chaque fichier doit faire au plus 200 Ko.</label>
+      <div id="plugin-agent-fields" hidden>
+        <label class="small" for="pub-plugin-name">Nom du package</label>
+        <input id="pub-plugin-name" placeholder="Nom du package">
+        <label class="small" for="pub-plugin-description">Description du package</label>
+        <textarea id="pub-plugin-description" rows="2" placeholder="Description du package"></textarea>
+        <label class="small" for="pub-plugin-agent-type">Typologie d’agent</label>
+        <select id="pub-plugin-agent-type"></select>
+        <label class="small" for="pub-plugin-visibility">Visibilité après fusion</label>
+        <select id="pub-plugin-visibility">
+          <option value="public">Public</option>
+          <option value="private">Privé</option>
+        </select>
+        <p class="small">Public rendra l’agent visible sur le site. « Privé » ne protège pas les fichiers si le dépôt GitHub est public. N’incluez aucun secret, mot de passe ou donnée client.</p>
+        <p class="small">Les profils directs dans .github/agents/ et les skills sont copiés pour Copilot CLI ; vérifiez leurs références après adaptation. Les autres fichiers restent dans le dossier original pour installation manuelle. Les workflows sont interdits. Les hooks, scripts et serveurs MCP demandent une revue renforcée.</p>
+        <label class="small" for="pub-agent-folder">Dossier racine contenant README.md et .github/ (200 Ko maximum par fichier)</label>
+        <input id="pub-agent-folder" type="file" multiple webkitdirectory>
+      </div>
+      <label class="small" id="pub-files-label" for="pub-files">Sélectionnez le dossier racine du package ; l’arborescence est conservée. Chaque fichier doit faire au plus 200 Ko.</label>
       <input id="pub-files" type="file" multiple webkitdirectory>
-      <label class="small" for="pub-token">Jeton GitHub (fine-grained, ce dépôt, Contents + Pull requests en écriture). Gardé uniquement dans ce navigateur.</label>
+      <label class="small" for="pub-token">Jeton GitHub fine-grained limité à ce dépôt, avec Contents et Pull requests en écriture. Il est stocké dans ce navigateur et envoyé à l’API GitHub pour créer la branche et la pull request.</label>
       <input id="pub-token" type="password" autocomplete="off" placeholder="github_pat_…">
       <p class="error-text" id="pub-error" role="status"></p>
       <div class="actions">
-        <button class="primary" type="submit">Publier</button>
+        <button class="primary" type="submit">Envoyer l’agent</button>
       </div>
     </form>
   </dialog>

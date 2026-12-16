@@ -12,7 +12,7 @@ Ce document est un état des lieux technique et une liste de questions à compl�
 
 Agent Hub est un portail web statique en français destiné à découvrir des solutions partageables et des plugins GitHub Copilot CLI classés par typologie. Le dépôt contient le frontend, des scripts Python de validation et de construction, des schémas, des tests et des workflows GitHub Actions.
 
-Les plugins de `plugins/` alimentent la vitrine typologique et le marketplace officiel généré dans `.github/plugin/marketplace.json`. `plugin.json` reste conforme au schéma Agent Plugins 1.0.0 ; les métadonnées propres à Agent Hub (typologie, visibilité et statut) résident dans `agenthub.json`. Les formats historiques de `applications/` et `agents/` sont encore validés ; une application n’est visible que si elle porte un nom d’agent et une typologie valides, tandis que les anciens packages `agents/` ne sont pas affichés. Le workflow GitHub Pages construit l’audience `public`. Le formulaire web peut créer une branche et une pull request à l’aide d’un jeton GitHub fourni par l’utilisateur. Le projet n’a pas de backend applicatif ni de connexion utilisateur dans le code examiné.
+Les plugins de `plugins/` alimentent la vitrine typologique et le marketplace officiel généré dans `.github/plugin/marketplace.json`. `plugin.json` reste conforme au schéma Agent Plugins 1.0.0 ; les métadonnées propres à Agent Hub (typologie, visibilité et statut) résident dans `agenthub.json`. Le catalogue Agents est destiné aux agents GitHub Copilot, avec une typologie obligatoire pour chaque profil. Les formats historiques de `applications/` et `agents/` sont encore validés, mais les anciennes entrées non classées et les packages génériques `agents/` ne sont pas affichés. Le workflow GitHub Pages construit l’audience `public`. Le formulaire web peut créer une branche et une pull request à l’aide d’un jeton GitHub fourni par l’utilisateur. Le projet n’a pas de backend applicatif ni de connexion utilisateur dans le code examiné.
 
 Lors de la vérification, le validateur a trouvé **44 entrées sources valides**, mais le site public généré contient actuellement 2 solutions et aucun plugin. Les 42 anciennes entrées d’application n’ont pas de nom d’agent et de typologie valides ; elles restent masquées. Ce chiffre décrit l’état du dépôt, pas une cible de capacité ou un nombre d’agents prévus.
 
@@ -45,26 +45,24 @@ Les éléments présents dans le dépôt sont :
 - **Configuration :** `site.yaml` et `requirements.txt`. Les valeurs de `site.yaml` doivent être expurgées avant partage.
 - **CI/CD :** `.github/workflows/validate.yml`, `.github/workflows/deploy-pages.yml` et `.github/workflows/publish-catalog.yml`.
 - **Tests :** `tests/test_catalog.py`, `tests/test_packaging.py` et `tests/frontend.test.cjs`.
-- **Exemples génériques historiques :** `agents/soap-to-rest/` et `agents/generate-tests/`. Ils ne constituent pas des plugins Copilot CLI et ne figurent pas dans le nouveau catalogue de plugins.
+- **Agents GitHub Copilot :** profils `.agent.md` publiés dans des plugins Copilot CLI ; chaque profil doit avoir une typologie déclarée dans `agenthub.json`.
 
 Aucun fichier `CODEOWNERS` n’a été trouvé. Aucun dossier `reviews/` ni exemple réel de fichier d’avis n’était présent lors de l’inspection. Les scripts historiques avec des noms en tirets (`generate-catalog.py`, `package-agent.py`, `validate-catalog.py`) sont des placeholders ; les scripts avec underscores ci-dessus sont ceux utilisés par les workflows.
 
 ### Fonctionnement du formulaire et traitement des données
 
-- L’utilisateur choisit un plugin ou une solution. Pour un plugin, il sélectionne le dossier complet comprenant `plugin.json`, `agenthub.json`, `README.md` et des skills et/ou profils Copilot. La typologie est déclarée par profil dans `agenthub.json`, ou au niveau du plugin pour un plugin skill-only.
-- Le formulaire vérifie le JSON de base, les typologies déclarées, les chemins de profil, les skills et la limite de 200 Ko par fichier. La validation Python/CI vérifie ensuite les frontmatters et les références locales avant fusion. Le manifest officiel n’est pas réécrit par le formulaire.
-- Le formulaire conserve l’arborescence du plugin, encode les fichiers en octets et ajoute les fichiers sous `plugins/<id>/`. Il met également à jour `.github/plugin/marketplace.json` à partir du manifeste chargé par le site.
+- Pour proposer un agent GitHub Copilot, l’utilisateur fournit un fichier `.agent.md`. Le nom et la description sont lus dans son frontmatter ; l’utilisateur choisit une typologie obligatoire et la visibilité. Les typologies proposées sont **Développement**, **Tests/QA**, **Architecture**, **Data** et **Sécurité**.
+- Le site génère le plugin Copilot CLI et ses fichiers `plugin.json`, `agenthub.json` et `README.md`, puis place le profil sous `com.github.copilot/agents/`. La CI contrôle le profil, sa typologie et les chemins avant fusion.
+- Le formulaire encode les fichiers générés en octets, les ajoute sous `plugins/<id>/` et met à jour `.github/plugin/marketplace.json`.
 - Le navigateur appelle directement l’API GitHub : création d’une branche `publication/<id>-…`, envoi des fichiers et du manifest, puis ouverture d’une pull request. Il n’y a pas de service backend intermédiaire.
-- Un jeton GitHub fine-grained avec les permissions d’écriture **Contents** et **Pull requests** est saisi dans le navigateur. Le code le conserve dans `localStorage`, tout comme la soumission locale en attente et l’URL de pull request. Ce choix et sa durée de conservation doivent être acceptés par la politique de l’organisation.
+- Un jeton GitHub fine-grained avec les permissions d’écriture **Contents** et **Pull requests** est saisi dans le navigateur, conservé dans `localStorage` et envoyé à l’API GitHub. La soumission locale en attente et l’URL de pull request sont également conservées. Ce choix et sa durée de conservation doivent être acceptés par la politique de l’organisation.
 - Le plugin en attente n’est pas ajouté au navigateur local comme s’il était publié. Il apparaît dans le marketplace et sur le site après fusion de la pull request et reconstruction.
 - Le générateur valide les manifestes, profils, README, chemins autorisés, liens locaux, liens symboliques et métadonnées des skills. Il rejette `.github/workflows/`. Les contenus sont affichés en texte, et les fichiers binaires ou dépassant la limite de prévisualisation restent accessibles dans le ZIP.
-- Pour les nouveaux plugins, seuls les profils Copilot et les skills sont acceptés par le validateur ; hooks, scripts autonomes et configurations MCP ne sont pas pris en charge dans cette version. Les fichiers legacy `.github/hooks/` ne sont pas exécutés ni audités par le portail.
+- Les hooks, scripts et configurations MCP conservés sous `.github/` ne sont pas automatiquement activés ni audités par le portail. Les scripts de skills peuvent être utilisés par un client après installation ; une revue renforcée reste nécessaire.
 
-### Exemple d’agent et exemple d’avis
+### Typologie des agents et exemple d’avis
 
-Le package générique `agents/soap-to-rest/` est l’exemple technique repéré : son profil demande d’utiliser le skill `analyze-soap` pour examiner des contrats SOAP avant de proposer une conception REST. Le skill demande de résumer les opérations, types de requête/réponse, fautes et dépendances, sans modifier les sources sauf demande explicite.
-
-Le package est un exemple autonome et n’est pas une entrée publiée du catalogue. Pour une évaluation complète, joindre séparément une copie expurgée de tous ses fichiers après validation des droits de partage.
+La typologie est obligatoire et se déclare pour chaque profil GitHub Copilot dans `agenthub.json` : **Développement**, **Tests/QA**, **Architecture**, **Data** ou **Sécurité**. Aucun plugin n’étant publié dans le catalogue au moment de la vérification, aucune typologie d’agent effectivement publié ne peut être donnée comme exemple.
 
 Aucun fichier d’avis réel n’a été trouvé. Le JSON suivant est un **gabarit illustratif**, pas un avis existant :
 
@@ -121,7 +119,7 @@ Ces paramètres sont des réglages de l’organisation et ne peuvent pas être d
 
 - Le catalogue est statique et aucun mécanisme d’authentification applicatif ou contrôle d’accès par rôle n’a été identifié dans le frontend.
 - Le build de déploiement produit l’audience publique. Les éléments `private` sont exclus du site public, mais cette propriété ne protège pas des fichiers déjà présents dans un dépôt public ni de l’historique Git.
-- Le jeton utilisé par le formulaire est conservé dans le `localStorage` du navigateur. Il n’est pas inclus dans le code source, mais sa conservation locale doit être validée par la DSI.
+- Le jeton utilisé par le formulaire est conservé dans le `localStorage` du navigateur et envoyé à l’API GitHub pour créer la branche et la pull request. Il n’est pas inclus dans le code source, mais sa conservation locale doit être validée par la DSI.
 - Le traitement des verdicts experts s’appuie sur le champ `author` du fichier d’avis comparé à la liste `experts`. Le dépôt ne montre pas de mécanisme indépendant de preuve d’identité de l’auteur du JSON ; la gouvernance et le contrôle de provenance restent à confirmer.
 - Aucun journal applicatif ni outil d’analytique d’usage n’a été identifié dans le frontend.
 - Un visuel de marque tiers est présent ; les droits d’usage et la conformité à la charte sont à confirmer.
@@ -156,7 +154,7 @@ Ces paramètres sont des réglages de l’organisation et ne peuvent pas être d
 - Navigation entre solutions et agents issus de plugins ; l’onglet Agents présente des cartes de typologie avant d’afficher les profils associés.
 - Cartes avec technologies, statut de revue et moyenne des notes lorsqu’elle existe.
 - Fiche détaillée avec métadonnées, README, fichiers, aperçu texte, copie de contenu et téléchargement ZIP.
-- Soumission d’un plugin complet par dossier ; la pull request ajoute les fichiers et actualise le marketplace.
+- Soumission d’un dossier avec son README et son arborescence `.github/` ; les profils et skills compatibles sont préparés pour le marketplace, les autres fichiers restent accessibles dans le ZIP.
 - Commandes GitHub Copilot CLI affichées sur une fiche pour ajouter le marketplace, installer le plugin et le mettre à jour.
 - Dialogues pour le guide, la fiche et la publication ; thème clair/sombre mémorisé localement.
 - Ouverture de ressources locales ou clonage dans VS Code, sans lancement automatique de l’agent.
@@ -165,11 +163,11 @@ Ces paramètres sont des réglages de l’organisation et ne peuvent pas être d
 
 | Priorité / capacité | État observé |
 |---|---|
-| Catalogue par typologie et recherche | Présents. L’onglet Agents affiche les profils des plugins par typologie ; les plugins skill-only sont associés à une typologie au niveau du plugin. Une ancienne application n’apparaît que si son `agent_name` et sa typologie sont valides. |
+| Catalogue par typologie et recherche | Présents. L’onglet Agents affiche les profils GitHub Copilot des plugins par typologie. Dans l’état vérifié, les anciennes applications non classées sont masquées et aucun agent n’est encore publié. |
 | Filtres dédiés par technologie et équipe | Non présents ; ces valeurs sont recherchables en texte, mais ne sont pas des filtres structurés. |
 | Fiche : description, équipe, version | Présents pour les plugins ; cas d’usage, exemple de demande, limites et prérequis structurés restent à ajouter. |
 | Package et démarrage | Fiche avec ZIP et commandes officielles `copilot plugin marketplace add`, `copilot plugin install` et `copilot plugin update`. |
-| Contribution par pull request | Formulaire et guide plugin présents ; le formulaire utilise un jeton GitHub stocké dans `localStorage`. |
+| Contribution par pull request | Pour un agent GitHub Copilot, le formulaire accepte un fichier `.agent.md`, génère le plugin et utilise un jeton GitHub stocké dans `localStorage`. |
 | Validation automatique | Validation de `plugin.json`, `agenthub.json`, profils, typologies, skills, chemins et liens locaux ; rejet des workflows embarqués ; contrôle CI du marketplace généré. |
 | Liste de revue et approbation par gestionnaire | `review_status: pending` et revue par pull request existent ; les critères, approbateurs et protections de branche effectives sont à confirmer. |
 | Accès entreprise, protection de `main`, détection de secrets | À configurer ou confirmer dans GitHub ; non garantis par le code du portail. |
@@ -199,7 +197,7 @@ Ces paramètres sont des réglages de l’organisation et ne peuvent pas être d
 
 ## 8. Annexe technique — code expurgé
 
-Les blocs ci-dessous reproduisent le contenu des fichiers indiqués dans le dépôt au 15 décembre 2026. Les fins de ligne et l’éventuel BOM sont normalisés pour l’affichage Markdown. Les valeurs de `site.yaml` ne sont pas incluses. L’URL littérale de l’API GitHub dans le frontend est un endpoint public générique, pas l’URL du dépôt.
+Les blocs ci-dessous constituent un instantané historique des fichiers au 15 décembre 2026 ; ils ne reflètent pas les modifications ultérieures du formulaire et de la validation. Consultez les fichiers du dépôt pour la version actuelle. Les fins de ligne et l’éventuel BOM sont normalisés pour l’affichage Markdown. Les valeurs de `site.yaml` ne sont pas incluses. L’URL littérale de l’API GitHub dans le frontend est un endpoint public générique, pas l’URL du dépôt.
 
 ### `frontend/js/app.js`
 
@@ -277,20 +275,28 @@ function renderReviews(item) {
 }
 $('#pub-agent-type').replaceChildren(new Option('Choisir une typologie', ''),
   ...AgentCatalog.agentTypes.map(type => new Option(type, type)));
+$('#pub-plugin-agent-type').replaceChildren(new Option('Choisir une typologie', ''),
+  ...AgentCatalog.agentTypes.map(type => new Option(type, type)));
 function updateAgentTypeField() {
   const kind = $('#pub-kind').value;
   const isPlugin = kind === 'plugins';
   const required = kind === 'applications';
-  $('#publish-title').textContent = isPlugin ? 'Proposer un plugin Copilot CLI' : 'Proposer une solution partageable';
+  $('#publish-title').textContent = isPlugin ? 'Proposer un agent' : 'Proposer une solution partageable';
   $('#pub-metadata-fields').hidden = isPlugin;
   ['#pub-name', '#pub-description', '#pub-owner'].forEach(selector => {
     $(selector).required = !isPlugin;
   });
+  $('#plugin-agent-fields').hidden = !isPlugin;
+  $('#pub-plugin-agent-type').required = isPlugin;
+  $('#pub-plugin-visibility').required = isPlugin;
+  $('#pub-agent-file').required = isPlugin;
+  $('#pub-files-label').hidden = isPlugin;
+  $('#pub-files').hidden = isPlugin;
+  $('#pub-files').required = !isPlugin;
   $('#pub-agent-type-field').hidden = !required;
   $('#pub-agent-type').required = required;
   $('#pub-category').required = kind === 'applications' || kind === 'solutions';
   $('#pub-gitlab').hidden = kind !== 'applications';
-  $('#plugin-upload-help').hidden = !isPlugin;
 }
 $('#pub-kind').addEventListener('change', updateAgentTypeField);
 updateAgentTypeField();
@@ -535,8 +541,8 @@ function b64Bytes(bytes) {
   return btoa(binary);
 }
 const b64 = text => b64Bytes(new TextEncoder().encode(text));
-async function readFile(file) {
-  const path = AgentCatalog.normalizePackagePath(file.webkitRelativePath, file.name);
+async function readFile(file, packagePath) {
+  const path = packagePath || AgentCatalog.normalizePackagePath(file.webkitRelativePath, file.name);
   const bytes = new Uint8Array(await file.arrayBuffer());
   let content = null;
   try { content = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
@@ -548,35 +554,53 @@ async function readFile(file) {
 async function buildSubmission() {
   const value = id => $(id).value.trim();
   const kind = $('#pub-kind').value;
-  const selectedFiles = [...$('#pub-files').files];
-  if (!selectedFiles.length) return 'Sélectionnez le dossier racine du package.';
-  if (selectedFiles.some(file => file.size > 200 * 1024)) return 'Chaque fichier doit faire moins de 200 Ko.';
-  const uploaded = await Promise.all(selectedFiles.map(readFile));
   if (kind === 'plugins') {
-    let validated;
-    try { validated = AgentCatalog.validatePluginPackage(uploaded); }
+    const file = $('#pub-agent-file').files[0];
+    if (!file) return 'Choisissez votre fichier .agent.md.';
+    if (file.size > 200 * 1024) return 'Le fichier doit faire moins de 200 Ko.';
+    let uploaded;
+    try { uploaded = await readFile(file, 'agent-input.agent.md'); }
     catch (error) { return error.message; }
-    const { plugin, metadata } = validated;
+    if (!uploaded.content) return 'Le fichier d’agent doit être un fichier texte UTF-8.';
+    let generated;
+    try {
+      generated = AgentCatalog.createAgentPlugin({
+        fileName: file.name,
+        content: uploaded.content,
+        agentType: value('#pub-plugin-agent-type'),
+        visibility: value('#pub-plugin-visibility'),
+        author: state.data.marketplace?.owner?.name || 'Agent Hub',
+      });
+    } catch (error) { return error.message; }
+    const { plugin, metadata } = generated;
     if ((state.data.marketplace_plugins || []).includes(plugin.name)) {
-      return `Le plugin « ${plugin.name} » existe déjà dans le marketplace.`;
+      return `Un agent « ${generated.name} » existe déjà dans le marketplace.`;
     }
+    const files = generated.files.map(entry => {
+      const bytes = new TextEncoder().encode(entry.content);
+      return { ...entry, base64: b64Bytes(bytes), size: bytes.length };
+    });
     return {
       id: plugin.name,
       plugin_id: plugin.name,
-      name: plugin.name,
-      description: plugin.description,
+      name: generated.name,
+      description: generated.description,
       owner: plugin.author.name,
       version: plugin.version,
       visibility: metadata.visibility,
       status: metadata.status,
       plugin_manifest: plugin,
       kind: 'plugins',
-      technologies: Array.isArray(plugin.keywords) ? plugin.keywords : [],
+      technologies: [],
       source_path: `plugins/${plugin.name}`,
-      readme: uploaded.find(file => file.path.toLocaleLowerCase('en') === 'readme.md').content,
-      files: uploaded,
+      readme: files.find(entry => entry.path === 'README.md').content,
+      files,
     };
   }
+  const selectedFiles = [...$('#pub-files').files];
+  if (!selectedFiles.length) return 'Sélectionnez le dossier racine du package.';
+  if (selectedFiles.some(file => file.size > 200 * 1024)) return 'Chaque fichier doit faire moins de 200 Ko.';
+  const uploaded = await Promise.all(selectedFiles.map(readFile));
   const id = value('#pub-name').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const version = value('#pub-version') || '0.1.0';
   if (!['#pub-name', '#pub-description', '#pub-owner'].every(field => value(field)) ||
@@ -680,10 +704,10 @@ async function createPullRequest(item, token) {
     });
   }
   const pr = await api('pulls', 'POST', {
-    title: item.kind === 'plugins' ? `Proposer le plugin ${item.name}` : `Publier l’agent ${item.name}`,
+    title: item.kind === 'plugins' ? `Proposer l’agent ${item.name}` : `Publier l’agent ${item.name}`,
     head: branch, base,
     body: item.kind === 'plugins' ?
-      `Plugin Copilot CLI proposé depuis la vitrine par ${item.owner}.\n\nValidez les manifests et le marketplace généré avant fusion.` :
+      `Agent proposé depuis la vitrine par ${item.owner}. Les fichiers du plugin Copilot CLI ont été générés automatiquement.\n\nValidez le profil, sa typologie, sa visibilité et le marketplace avant fusion.` :
       `Contenu proposé depuis la vitrine par ${item.owner}.\n\nÀ relire avant fusion.`,
   });
   return pr.html_url;
@@ -880,6 +904,82 @@ window.AgentCatalog = (() => {
     return { plugin, metadata };
   }
 
+  function agentFrontmatterValue(lines, key) {
+    const index = lines.findIndex(line => line.startsWith(`${key}:`));
+    if (index < 0) throw new Error(`Le frontmatter de l’agent doit définir « ${key} ».`);
+    const raw = lines[index].slice(key.length + 1).trim();
+    if (raw === '|' || raw === '|-' || raw === '|+' || raw === '>' || raw === '>-' || raw === '>+') {
+      const block = [];
+      for (let cursor = index + 1; cursor < lines.length; cursor += 1) {
+        const line = lines[cursor];
+        if (line.trim() && !/^\s/.test(line)) break;
+        block.push(line.trim());
+      }
+      const value = raw.startsWith('>') ? block.join(' ').trim() : block.join('\n').trim();
+      if (!value) throw new Error(`Le frontmatter de l’agent doit définir « ${key} ».`);
+      return value;
+    }
+    if (raw.startsWith('"')) {
+      try { return JSON.parse(raw); }
+      catch { throw new Error(`Valeur entre guillemets invalide pour « ${key} » dans le frontmatter.`); }
+    }
+    if (raw.startsWith("'")) {
+      if (!raw.endsWith("'")) throw new Error(`Valeur entre guillemets invalide pour « ${key} » dans le frontmatter.`);
+      return raw.slice(1, -1).replace(/''/g, "'");
+    }
+    const value = raw.replace(/\s+#.*$/, '').trim();
+    if (!value) throw new Error(`Le frontmatter de l’agent doit définir « ${key} ».`);
+    return value;
+  }
+
+  function createAgentPlugin({ fileName, content, agentType, visibility, author }) {
+    if (typeof fileName !== 'string' || !fileName.toLocaleLowerCase('en').endsWith('.agent.md')) {
+      throw new Error('Choisissez un fichier d’agent terminé par .agent.md, pas un fichier .prompt.md.');
+    }
+    if (typeof content !== 'string' || !content.trim()) {
+      throw new Error('Le fichier d’agent doit être un fichier texte UTF-8 non vide.');
+    }
+    if (!agentTypes.includes(agentType)) throw new Error('Choisissez une typologie d’agent.');
+    if (!['public', 'private'].includes(visibility)) throw new Error('Choisissez une visibilité.');
+    if (typeof author !== 'string' || !author.trim()) throw new Error('L’équipe propriétaire du marketplace est manquante.');
+    const frontmatter = content.match(/^(?:\uFEFF)?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+    if (!frontmatter) {
+      throw new Error('Le fichier doit commencer par un frontmatter YAML contenant name et description.');
+    }
+    const lines = frontmatter[1].split(/\r?\n/);
+    const name = agentFrontmatterValue(lines, 'name');
+    const description = agentFrontmatterValue(lines, 'description');
+    if (typeof name !== 'string' || !name.trim() || typeof description !== 'string' || !description.trim()) {
+      throw new Error('Le frontmatter doit définir un nom et une description non vides.');
+    }
+    const pluginName = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('en').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!pluginName || pluginName.length > 64) {
+      throw new Error('Le nom de l’agent doit produire un identifiant de plugin de 1 à 64 caractères.');
+    }
+    const profile = `com.github.copilot/agents/${pluginName}.agent.md`;
+    const plugin = {
+      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+      name: pluginName,
+      description,
+      version: '1.0.0',
+      author: { name: author.trim() },
+    };
+    const metadata = {
+      status: 'published',
+      visibility,
+      agents: [{ profile, agent_type: agentType }],
+    };
+    const files = [
+      { path: 'plugin.json', content: JSON.stringify(plugin, null, 2) + '\n' },
+      { path: 'agenthub.json', content: JSON.stringify(metadata, null, 2) + '\n' },
+      { path: 'README.md', content: `# ${name}\n\n${description}\n` },
+      { path: profile, content },
+    ];
+    validatePluginPackage(files);
+    return { name, description, plugin, metadata, files };
+  }
+
   function searchText(item) {
     if (item._search === undefined) {
       const contents = (item.files || []).map(file => `${file.path} ${file.content || ''}`);
@@ -919,7 +1019,7 @@ window.AgentCatalog = (() => {
     return payload;
   }
   return { agentTypes, unclassifiedAgentType, normalizePackagePath, isPackageContentPath,
-    validatePackageFiles, validatePluginPackage, filter, typologyGroups, validate };
+    validatePackageFiles, validatePluginPackage, createAgentPlugin, filter, typologyGroups, validate };
 })();
 ```
 

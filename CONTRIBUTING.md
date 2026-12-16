@@ -1,11 +1,13 @@
-# Contribuer au marketplace de plugins
+# Contribuer au marketplace d’agents
+
+Depuis le formulaire, sélectionnez un dossier contenant `README.md` et `.github/`, puis renseignez le nom, la description, la typologie et la visibilité. Le site conserve les fichiers originaux et prépare les profils directs et les skills compatibles pour Copilot CLI. Les autres fichiers sont disponibles dans le ZIP pour installation manuelle. Voir [Soumission depuis le site](README.md#soumission-depuis-le-site). Pour une contribution directe par pull request, suivez les étapes ci-dessous.
 
 1. Créez une branche de travail.
 2. Créez `plugins/<nom-du-plugin>/` avec `plugin.json`, `agenthub.json` et `README.md`.
 3. Ajoutez au moins un profil sous `com.github.copilot/agents/` ou un skill sous `skills/<nom>/SKILL.md`. Conservez les ressources et références locales dans le dossier du plugin.
 4. Déclarez chaque profil dans `agenthub.json` avec une typologie : `Développement`, `Tests/QA`, `Architecture`, `Data` ou `Sécurité`. Pour un plugin skill-only, indiquez `agents: []` et une typologie `agent_type` au niveau du plugin.
 5. Utilisez `status: draft` pour un brouillon ; définissez `visibility` à `public` ou `private` selon les règles de l’entreprise.
-6. Dans cette version, seuls les profils Copilot et les skills sont acceptés : n’ajoutez pas de hooks, scripts autonomes ni configurations MCP. N’ajoutez jamais `.github/workflows/`, de secrets, de fichiers `.env` ou de données clients.
+6. Les hooks, scripts et configurations MCP conservés dans `.github/` nécessitent une revue renforcée et ne sont pas automatiquement activés. N’ajoutez jamais `.github/workflows/`, de secrets, de fichiers `.env` ou de données clients.
 7. Exécutez `python scripts/validate_catalog.py`, `python scripts/generate_catalog.py` et `python -m unittest discover -s tests -v`. Incluez la mise à jour générée de `.github/plugin/marketplace.json`.
 8. Ouvrez une pull request. Après revue et fusion, les plugins publiés sont ajoutés au marketplace GitHub Copilot CLI et à la vitrine.
 

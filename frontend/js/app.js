@@ -71,20 +71,30 @@ function renderReviews(item) {
 }
 $('#pub-agent-type').replaceChildren(new Option('Choisir une typologie', ''),
   ...AgentCatalog.agentTypes.map(type => new Option(type, type)));
+$('#pub-plugin-agent-type').replaceChildren(new Option('Choisir une typologie', ''),
+  ...AgentCatalog.agentTypes.map(type => new Option(type, type)));
 function updateAgentTypeField() {
   const kind = $('#pub-kind').value;
   const isPlugin = kind === 'plugins';
   const required = kind === 'applications';
-  $('#publish-title').textContent = isPlugin ? 'Proposer un plugin Copilot CLI' : 'Proposer une solution partageable';
+  $('#publish-title').textContent = isPlugin ? 'Proposer un agent' : 'Proposer une solution partageable';
   $('#pub-metadata-fields').hidden = isPlugin;
   ['#pub-name', '#pub-description', '#pub-owner'].forEach(selector => {
     $(selector).required = !isPlugin;
   });
+  $('#plugin-agent-fields').hidden = !isPlugin;
+  $('#pub-plugin-agent-type').required = isPlugin;
+  $('#pub-plugin-visibility').required = isPlugin;
+  $('#pub-agent-folder').required = isPlugin;
+  $('#pub-plugin-name').required = isPlugin;
+  $('#pub-plugin-description').required = isPlugin;
+  $('#pub-files-label').hidden = isPlugin;
+  $('#pub-files').hidden = isPlugin;
+  $('#pub-files').required = !isPlugin;
   $('#pub-agent-type-field').hidden = !required;
   $('#pub-agent-type').required = required;
   $('#pub-category').required = kind === 'applications' || kind === 'solutions';
   $('#pub-gitlab').hidden = kind !== 'applications';
-  $('#plugin-upload-help').hidden = !isPlugin;
 }
 $('#pub-kind').addEventListener('change', updateAgentTypeField);
 updateAgentTypeField();
@@ -220,7 +230,11 @@ function openDetail(item) {
       }
     } catch { repositorySlug = ''; }
   }
-  commandPanel.hidden = !item.plugin_id || !repositorySlug || !state.data.marketplace_name;
+  commandPanel.hidden = !item.plugin_id || item.plugin_installable === false || !repositorySlug || !state.data.marketplace_name;
+  $('#package-compatibility').hidden = !item.plugin_id || !item.files.some(file => file.path.startsWith('.github/'));
+  $('#package-compatibility').textContent = item.plugin_installable === false ?
+    'Ce package ne contient aucun composant compatible avec le plugin Copilot CLI. Téléchargez le ZIP pour récupérer son dossier .github.' :
+    'Les agents et skills adaptés sont disponibles dans le plugin : vérifiez leurs références. Les autres fichiers du dossier .github sont conservés dans le ZIP et nécessitent une installation manuelle.';
   if (item.plugin_id) {
     const marketplace = state.data.marketplace_name;
     $('#marketplace-add-command').textContent = `copilot plugin marketplace add ${repositorySlug}`;
@@ -329,8 +343,8 @@ function b64Bytes(bytes) {
   return btoa(binary);
 }
 const b64 = text => b64Bytes(new TextEncoder().encode(text));
-async function readFile(file) {
-  const path = AgentCatalog.normalizePackagePath(file.webkitRelativePath, file.name);
+async function readFile(file, packagePath) {
+  const path = packagePath || AgentCatalog.normalizePackagePath(file.webkitRelativePath, file.name);
   const bytes = new Uint8Array(await file.arrayBuffer());
   let content = null;
   try { content = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
@@ -342,35 +356,54 @@ async function readFile(file) {
 async function buildSubmission() {
   const value = id => $(id).value.trim();
   const kind = $('#pub-kind').value;
-  const selectedFiles = [...$('#pub-files').files];
-  if (!selectedFiles.length) return 'Sélectionnez le dossier racine du package.';
-  if (selectedFiles.some(file => file.size > 200 * 1024)) return 'Chaque fichier doit faire moins de 200 Ko.';
-  const uploaded = await Promise.all(selectedFiles.map(readFile));
   if (kind === 'plugins') {
-    let validated;
-    try { validated = AgentCatalog.validatePluginPackage(uploaded); }
-    catch (error) { return error.message; }
-    const { plugin, metadata } = validated;
+    const selected = [...$('#pub-agent-folder').files];
+    if (!selected.length) return 'Choisissez le dossier contenant README.md et .github/.';
+    if (selected.some(file => file.size > 200 * 1024)) return 'Chaque fichier doit faire au plus 200 Ko.';
+    const uploaded = await Promise.all(selected.map(file =>
+      readFile(file, AgentCatalog.normalizeAgentFolderPath(file.webkitRelativePath))));
+    let generated;
+    try {
+      generated = AgentCatalog.createAgentFolderPlugin({
+        files: uploaded,
+        name: value('#pub-plugin-name'),
+        description: value('#pub-plugin-description'),
+        agentType: value('#pub-plugin-agent-type'),
+        visibility: value('#pub-plugin-visibility'),
+        author: state.data.marketplace?.owner?.name || 'Agent Hub',
+      });
+    } catch (error) { return error.message; }
+    const { plugin, metadata } = generated;
     if ((state.data.marketplace_plugins || []).includes(plugin.name)) {
-      return `Le plugin « ${plugin.name} » existe déjà dans le marketplace.`;
+      return `Un agent « ${generated.name} » existe déjà dans le marketplace.`;
     }
+    const files = generated.files.map(entry => {
+      if (entry.base64 !== undefined) return entry;
+      const bytes = new TextEncoder().encode(entry.content);
+      return { ...entry, base64: b64Bytes(bytes), size: bytes.length };
+    });
     return {
       id: plugin.name,
       plugin_id: plugin.name,
-      name: plugin.name,
-      description: plugin.description,
+      name: generated.name,
+      description: generated.description,
       owner: plugin.author.name,
       version: plugin.version,
       visibility: metadata.visibility,
       status: metadata.status,
       plugin_manifest: plugin,
+      plugin_installable: generated.installable,
       kind: 'plugins',
-      technologies: Array.isArray(plugin.keywords) ? plugin.keywords : [],
+      technologies: [],
       source_path: `plugins/${plugin.name}`,
-      readme: uploaded.find(file => file.path.toLocaleLowerCase('en') === 'readme.md').content,
-      files: uploaded,
+      readme: files.find(entry => entry.path === 'README.md').content,
+      files,
     };
   }
+  const selectedFiles = [...$('#pub-files').files];
+  if (!selectedFiles.length) return 'Sélectionnez le dossier racine du package.';
+  if (selectedFiles.some(file => file.size > 200 * 1024)) return 'Chaque fichier doit faire moins de 200 Ko.';
+  const uploaded = await Promise.all(selectedFiles.map(file => readFile(file)));
   const id = value('#pub-name').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const version = value('#pub-version') || '0.1.0';
   if (!['#pub-name', '#pub-description', '#pub-owner'].every(field => value(field)) ||
@@ -452,7 +485,7 @@ async function createPullRequest(item, token) {
       throw new Error('Le catalogue ne contient pas les données nécessaires pour mettre à jour le marketplace.');
     }
     const marketplace = JSON.parse(JSON.stringify(state.data.marketplace));
-    if (item.status === 'published' &&
+    if (item.plugin_installable && item.status === 'published' &&
         (state.data.audience === 'private' || item.visibility === 'public')) {
       marketplace.plugins.push({
         name: item.plugin_manifest.name,
@@ -474,10 +507,10 @@ async function createPullRequest(item, token) {
     });
   }
   const pr = await api('pulls', 'POST', {
-    title: item.kind === 'plugins' ? `Proposer le plugin ${item.name}` : `Publier l’agent ${item.name}`,
+    title: item.kind === 'plugins' ? `Proposer l’agent ${item.name}` : `Publier l’agent ${item.name}`,
     head: branch, base,
     body: item.kind === 'plugins' ?
-      `Plugin Copilot CLI proposé depuis la vitrine par ${item.owner}.\n\nValidez les manifests et le marketplace généré avant fusion.` :
+      `Package proposé depuis la vitrine par ${item.owner}. Le dossier .github et le README sont conservés ; les agents et skills compatibles sont copiés pour Copilot CLI. Les autres fichiers nécessitent une installation manuelle.\n\nVérifiez les références des fichiers adaptés, la typologie, la visibilité et le marketplace. Les hooks, scripts et configurations MCP nécessitent une revue renforcée avant fusion.` :
       `Contenu proposé depuis la vitrine par ${item.owner}.\n\nÀ relire avant fusion.`,
   });
   return pr.html_url;
@@ -501,7 +534,7 @@ $('#publish-form').addEventListener('submit', async event => {
   submit.disabled = true; submit.textContent = 'Création de la pull request…';
   try { result.pr_url = await createPullRequest(result, token); }
   catch (error) { $('#pub-error').textContent = error.message; return; }
-  finally { submit.disabled = false; submit.textContent = 'Publier'; }
+  finally { submit.disabled = false; submit.textContent = 'Envoyer l’agent'; }
   window.localStorage.setItem(TOKEN_KEY, token);
   if (result.kind !== 'plugins') {
     try { saveSubmissions([...localSubmissions(), result]); } catch { /* La pull request existe déjà. */ }
@@ -512,7 +545,9 @@ $('#publish-form').addEventListener('submit', async event => {
     document.querySelector(`[data-kind="${result.kind === 'solutions' ? 'solutions' : 'agents'}"]`).click();
   }
   toast(result.kind === 'plugins' ?
-    `Pull request créée. Le plugin sera visible après validation et fusion.` :
+    result.plugin_installable ?
+      `Pull request créée pour « ${result.name} ». Le plugin sera visible après validation et fusion.` :
+      `Pull request créée pour « ${result.name} ». Les fichiers seront disponibles en ZIP après validation et fusion.` :
     `Pull request créée pour « ${result.name} ».`);
   window.open(result.pr_url, '_blank', 'noopener');
 });

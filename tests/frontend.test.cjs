@@ -28,8 +28,8 @@ const items = [{kind:'solutions', name:'Migration SOAP', description:'Descriptio
 assert.equal(catalog.filter(items, 'solutions', 'java').length, 1);
 assert.equal(catalog.filter(items, 'applications', '42').length, 1);
 assert.equal(catalog.filter(items, 'solutions', '', 'Application').length, 0);
-assert.equal(catalog.filter(items, 'applications', '', 'Développement').length, 1);
-assert.equal(catalog.filter(items, 'applications', '', 'Application').length, 0);
+assert.equal(catalog.filter(items, 'agents', '', 'Développement').length, 1);
+assert.equal(catalog.filter(items, 'agents', '', 'Application').length, 0);
 assert.equal(catalog.filter([{...items[1], agent_type: undefined}], 'agents', '', 'À classifier').length, 0);
 const packageItem = {...items[1], kind:'agents', id:'skill-package', name:'Skill package',
   agent_type:'Tests/QA', plugin_id:'skill-package'};
@@ -84,6 +84,49 @@ assert.equal(catalog.validatePluginPackage(agentPluginFiles).metadata.agents[0].
 assert.throws(() => catalog.validatePluginPackage([...agentPluginFiles, agentPluginFiles[3]]), /dupliqué/);
 assert.throws(() => catalog.validatePluginPackage([...pluginFiles, {path:'.github/workflows/check.yml', content:''}]),
   /\.github\/workflows/);
+const generatedAgentPlugin = catalog.createAgentPlugin({
+  fileName:'build-from-spec.agent.md',
+  content:'---\nname: "Build from Spec"\ndescription: >-\n  Turns a project specification into a practical plan.\n---\n\nCreate the plan.',
+  agentType:'Architecture', visibility:'public', author:'Agent Hub',
+});
+assert.equal(generatedAgentPlugin.plugin.name, 'build-from-spec');
+assert.equal(generatedAgentPlugin.metadata.agents[0].profile,
+  'com.github.copilot/agents/build-from-spec.agent.md');
+assert.equal(generatedAgentPlugin.files.find(file => file.path === 'README.md').content,
+  '# Build from Spec\n\nTurns a project specification into a practical plan.\n');
+assert.equal(catalog.validatePluginPackage(generatedAgentPlugin.files).plugin.name, 'build-from-spec');
+assert.throws(() => catalog.createAgentPlugin({
+  fileName:'build-from-spec.prompt.md', content:'prompt', agentType:'Architecture',
+  visibility:'public', author:'Agent Hub',
+}), /\.agent\.md/);
+assert.throws(() => catalog.createAgentPlugin({
+  fileName:'agent.agent.md', content:'Instructions without frontmatter',
+  agentType:'Architecture', visibility:'public', author:'Agent Hub',
+}), /frontmatter YAML/);
+const folderFiles = [
+  {path:'README.md', content:'# Documentation originale\n'},
+  {path:'.github/agents/reviewer.agent.md', content:'---\nname: Reviewer\ndescription: Review changes.\n---\n'},
+  {path:'.github/skills/review/SKILL.md', content:'---\nname: review\ndescription: Reviews.\n---\n'},
+  {path:'.github/skills/review/references/checklist.txt', content:null, base64:'AAEC'},
+  {path:'.github/prompts/review.prompt.md', content:'Review this.'},
+];
+const folderPlugin = catalog.createAgentFolderPlugin({files:folderFiles, name:'Review', description:'Review package',
+  agentType:'Tests/QA', visibility:'private', author:'Team'});
+assert.equal(folderPlugin.installable, true);
+assert.equal(folderPlugin.files.find(file => file.path === 'README.md').content, '# Documentation originale\n');
+assert.equal(folderPlugin.files.find(file => file.path === '.github/prompts/review.prompt.md').content, 'Review this.');
+assert.equal(folderPlugin.files.find(file => file.path === 'skills/review/references/checklist.txt').base64, 'AAEC');
+assert.equal(folderPlugin.files.find(file => file.path === 'com.github.copilot/agents/reviewer.agent.md').content,
+  folderFiles[1].content);
+const manualPlugin = catalog.createAgentFolderPlugin({files:[folderFiles[0], folderFiles[4]], name:'Manual',
+  description:'Manual files', agentType:'Tests/QA', visibility:'private', author:'Team'});
+assert.equal(manualPlugin.installable, false);
+assert.equal(manualPlugin.metadata.agent_type, 'Tests/QA');
+assert.throws(() => catalog.normalizeAgentFolderPath('package/.github/workflows/build.yml'), /workflows/);
+assert.throws(() => catalog.createAgentFolderPlugin({files:[folderFiles[4]], name:'Manual',
+  description:'Manual files', agentType:'Tests/QA', visibility:'private', author:'Team'}), /README\.md/);
+assert.equal(catalog.normalizeAgentFolderPath('package/.github/prompts/test.prompt.md'),
+  '.github/prompts/test.prompt.md');
 assert.equal(catalog.isPackageContentPath('README.md'), false);
 const withContent = [{...items[0], readme: '# Guide', files: [{path: '.github/agents/a.agent.md', content: 'Utiliser le skill Rétro-Ingénierie'}, {path: 'bin.dat', content: null}]}];
 assert.equal(catalog.filter(withContent, 'solutions', 'rétro-ingénierie').length, 1);

@@ -108,6 +108,43 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
         self.assertEqual(entry['agent_type'], 'Tests/QA')
         self.assertNotIn('agent_profile', entry)
 
+    def test_plugin_preserves_source_tree_and_readme(self):
+        folder = self.plugin()
+        (folder / 'README.md').write_text('# Original documentation\n', encoding='utf-8')
+        source = folder / '.github' / 'prompts' / 'review.prompt.md'
+        source.parent.mkdir(parents=True)
+        source.write_text('Review the package.\n', encoding='utf-8')
+        source_profile = folder / '.github' / 'agents' / 'reviewer.agent.md'
+        source_profile.parent.mkdir(parents=True)
+        shutil.copyfile(folder / 'com.github.copilot' / 'agents' / 'reviewer.agent.md', source_profile)
+        source_skill = folder / '.github' / 'skills' / 'review-checklist'
+        shutil.copytree(folder / 'skills' / 'review-checklist', source_skill)
+        output = build(self.root)
+        catalog = json.loads((output / 'data/catalog.json').read_text(encoding='utf-8'))
+        self.assertEqual(catalog['items'][0]['readme'], '# Original documentation\n')
+        self.assertTrue(catalog['items'][0]['plugin_installable'])
+        archive = next((output / 'downloads').glob('*.zip'))
+        with zipfile.ZipFile(archive) as package:
+            self.assertEqual(package.read('review-tools-reviewer/.github/prompts/review.prompt.md'),
+                             source.read_bytes())
+            self.assertEqual(package.read('review-tools-reviewer/.github/agents/reviewer.agent.md'),
+                             package.read('review-tools-reviewer/com.github.copilot/agents/reviewer.agent.md'))
+            self.assertEqual(package.read('review-tools-reviewer/.github/skills/review-checklist/SKILL.md'),
+                             package.read('review-tools-reviewer/skills/review-checklist/SKILL.md'))
+
+    def test_manual_only_package_is_catalogued_but_not_in_marketplace(self):
+        folder = self.plugin(with_agent=False)
+        shutil.rmtree(folder / 'skills')
+        source = folder / '.github' / 'prompts' / 'review.prompt.md'
+        source.parent.mkdir(parents=True)
+        source.write_text('Review the package.\n')
+        output = build(self.root)
+        data = json.loads((output / 'data/catalog.json').read_text(encoding='utf-8'))
+        self.assertEqual(len(data['items']), 1)
+        self.assertFalse(data['items'][0]['plugin_installable'])
+        self.assertEqual(data['marketplace']['plugins'], [])
+        self.assertEqual(data['marketplace_plugins'], [])
+
     def test_private_and_draft_plugins_do_not_leak_into_public_marketplace(self):
         self.plugin('private-plugin', visibility='private')
         self.plugin('draft-plugin', status='draft')

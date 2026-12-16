@@ -109,6 +109,7 @@ def parse_frontmatter(path):
 def validate_plugin_files(folder, paths):
     skill_directories = set()
     profiles = {}
+    source_files = False
     normalized_paths = [path.relative_to(folder).as_posix().casefold() for path in paths]
     if len(normalized_paths) != len(set(normalized_paths)):
         raise ValueError(f'{folder}: chemins dupliqués sans tenir compte de la casse')
@@ -120,6 +121,8 @@ def validate_plugin_files(folder, paths):
         if normalized in ('plugin.json', 'agenthub.json', 'readme.md', 'changelog.md',
                           'license', 'license.md', 'license.txt'):
             pass
+        elif normalized.startswith('.github/'):
+            source_files = True
         elif normalized.startswith('skills/'):
             parts = relative.split('/')
             if len(parts) < 3:
@@ -154,9 +157,9 @@ def validate_plugin_files(folder, paths):
     for skill_directory in skill_directories:
         if not any(path.parent == skill_directory and path.name.casefold() == 'skill.md' for path in paths):
             raise ValueError(f'{skill_directory}: SKILL.md manquant')
-    if not profiles and not skill_directories:
-        raise ValueError(f'{folder}: ajoutez au moins un profil d’agent ou un skill')
-    return profiles
+    if not profiles and not skill_directories and not source_files:
+        raise ValueError(f'{folder}: ajoutez au moins un profil d’agent, un skill ou un fichier .github')
+    return profiles, bool(profiles or skill_directories)
 
 
 def read_plugins(root=ROOT):
@@ -221,7 +224,7 @@ def read_plugins(root=ROOT):
         agent_specs = catalog.get('agents')
         if not isinstance(agent_specs, list):
             raise ValueError(f'{catalog_path}: agents doit être une liste')
-        profiles = validate_plugin_files(folder, paths)
+        profiles, installable = validate_plugin_files(folder, paths)
         seen_profiles = set()
         plugin_agents = []
         for spec in agent_specs:
@@ -249,6 +252,7 @@ def read_plugins(root=ROOT):
                 'agent_profile': profile_path,
                 'agent_name': frontmatter['name'],
                 'plugin_id': plugin_name,
+                'plugin_installable': installable,
                 'plugin_name': plugin_name,
                 'plugin_description': plugin['description'],
                 'marketplace_name': marketplace_name,
@@ -275,6 +279,7 @@ def read_plugins(root=ROOT):
                 'agent_type': agent_type,
                 'agent_name': plugin_name,
                 'plugin_id': plugin_name,
+                'plugin_installable': installable,
                 'plugin_name': plugin_name,
                 'plugin_description': plugin['description'],
                 'marketplace_name': marketplace_name,
@@ -285,7 +290,8 @@ def read_plugins(root=ROOT):
                 '_files': paths,
             })
         if catalog['status'] == 'published':
-            marketplace_plugins.append({'folder': folder, 'manifest': plugin, 'catalog': catalog})
+            if installable:
+                marketplace_plugins.append({'folder': folder, 'manifest': plugin, 'catalog': catalog})
             agent_entries.extend(plugin_agents)
     agent_ids = [entry['id'] for entry in agent_entries]
     if len(agent_ids) != len(set(agent_ids)):

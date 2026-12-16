@@ -89,7 +89,7 @@ window.AgentCatalog = (() => {
       }
       const rootFile = ['plugin.json', 'agenthub.json', 'readme.md', 'changelog.md',
         'license', 'license.md', 'license.txt'].includes(path);
-      if (!rootFile && !path.startsWith('skills/') &&
+      if (!rootFile && !path.startsWith('.github/') && !path.startsWith('skills/') &&
           !path.startsWith('com.github.copilot/agents/')) {
         throw new Error(`Chemin non pris en charge dans un plugin : ${file.path}`);
       }
@@ -134,13 +134,154 @@ window.AgentCatalog = (() => {
       throw new Error('Déclarez chaque fichier com.github.copilot/agents/*.agent.md dans agenthub.json.');
     }
     if (!metadata.agents.length && (!agentTypes.includes(metadata.agent_type) || profiles.length)) {
-      throw new Error('Un plugin sans profil d’agent doit déclarer agent_type et contenir au moins un skill.');
+      throw new Error('Un package sans profil d’agent doit déclarer agent_type.');
     }
     validatePackageFiles(files);
-    if (!files.some(file => isPackageContentPath(file.path))) {
-      throw new Error('Ajoutez au moins un profil d’agent ou un skill au plugin.');
+    if (!files.some(file => isPackageContentPath(file.path) || file.path.toLocaleLowerCase('en').startsWith('.github/'))) {
+      throw new Error('Ajoutez au moins un fichier dans .github/.');
     }
     return { plugin, metadata };
+  }
+
+  function normalizeAgentFolderPath(relativePath) {
+    const parts = relativePath.replaceAll('\\', '/').split('/');
+    if (parts.length < 2 || parts.some(part => !part || part === '.' || part === '..')) {
+      throw new Error(`Chemin de fichier invalide : ${relativePath}`);
+    }
+    const path = parts.slice(1).join('/');
+    const lower = path.toLocaleLowerCase('en');
+    if (lower === '.github/workflows' || lower.startsWith('.github/workflows/')) {
+      throw new Error('Les fichiers .github/workflows sont interdits.');
+    }
+    if (lower !== 'readme.md' && !lower.startsWith('.github/')) {
+      throw new Error(`Placez ce fichier sous .github/ ou retirez-le du dossier : ${path}`);
+    }
+    return path;
+  }
+
+  function createAgentFolderPlugin({ files, name, description, agentType, visibility, author }) {
+    if (typeof name !== 'string' || !name.trim() || typeof description !== 'string' || !description.trim()) {
+      throw new Error('Renseignez le nom et la description du package.');
+    }
+    if (!agentTypes.includes(agentType)) throw new Error('Choisissez une typologie d’agent.');
+    if (!['public', 'private'].includes(visibility)) throw new Error('Choisissez une visibilité.');
+    if (typeof author !== 'string' || !author.trim()) throw new Error('Le propriétaire du marketplace est manquant.');
+    const pluginName = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('en').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!pluginName || pluginName.length > 64) throw new Error('Le nom doit produire un identifiant de 1 à 64 caractères.');
+    const seen = new Set();
+    for (const file of files) {
+      const lower = file.path.toLocaleLowerCase('en');
+      if (seen.has(lower)) throw new Error(`Chemin dupliqué : ${file.path}`);
+      seen.add(lower);
+    }
+    const readme = files.find(file => file.path === 'README.md');
+    if (!readme || typeof readme.content !== 'string') throw new Error('Ajoutez un README.md en UTF-8 à la racine du dossier.');
+    if (!files.some(file => file.path.startsWith('.github/'))) throw new Error('Ajoutez au moins un fichier sous .github/.');
+    validatePackageFiles(files);
+    const profiles = [];
+    const adapted = [];
+    for (const file of files) {
+      const parts = file.path.split('/');
+      if (parts.length === 3 && parts[0] === '.github' && parts[1] === 'agents' && parts[2].endsWith('.agent.md')) {
+        const path = `com.github.copilot/agents/${parts[2]}`;
+        profiles.push({ profile: path, agent_type: agentType });
+        adapted.push({ ...file, path });
+      } else if (file.path.startsWith('.github/skills/')) {
+        adapted.push({ ...file, path: file.path.slice('.github/'.length) });
+      }
+    }
+    const hasSkills = adapted.some(file => /^skills\/[^/]+\/SKILL\.md$/i.test(file.path));
+    const installable = profiles.length > 0 || hasSkills;
+    const plugin = {
+      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+      name: pluginName, description: description.trim(), version: '1.0.0', author: { name: author.trim() },
+    };
+    const metadata = { status: 'published', visibility, agents: profiles,
+      ...(!profiles.length ? { agent_type: agentType } : {}) };
+    const result = [
+      { path: 'plugin.json', content: JSON.stringify(plugin, null, 2) + '\n' },
+      { path: 'agenthub.json', content: JSON.stringify(metadata, null, 2) + '\n' },
+      ...files, ...adapted,
+    ];
+    validatePluginPackage(result);
+    return { name: name.trim(), description: description.trim(), plugin, metadata, files: result, installable };
+  }
+
+  function agentFrontmatterValue(lines, key) {
+    const index = lines.findIndex(line => line.startsWith(`${key}:`));
+    if (index < 0) throw new Error(`Le frontmatter de l’agent doit définir « ${key} ».`);
+    const raw = lines[index].slice(key.length + 1).trim();
+    if (raw === '|' || raw === '|-' || raw === '|+' || raw === '>' || raw === '>-' || raw === '>+') {
+      const block = [];
+      for (let cursor = index + 1; cursor < lines.length; cursor += 1) {
+        const line = lines[cursor];
+        if (line.trim() && !/^\s/.test(line)) break;
+        block.push(line.trim());
+      }
+      const value = raw.startsWith('>') ? block.join(' ').trim() : block.join('\n').trim();
+      if (!value) throw new Error(`Le frontmatter de l’agent doit définir « ${key} ».`);
+      return value;
+    }
+    if (raw.startsWith('"')) {
+      try { return JSON.parse(raw); }
+      catch { throw new Error(`Valeur entre guillemets invalide pour « ${key} » dans le frontmatter.`); }
+    }
+    if (raw.startsWith("'")) {
+      if (!raw.endsWith("'")) throw new Error(`Valeur entre guillemets invalide pour « ${key} » dans le frontmatter.`);
+      return raw.slice(1, -1).replace(/''/g, "'");
+    }
+    const value = raw.replace(/\s+#.*$/, '').trim();
+    if (!value) throw new Error(`Le frontmatter de l’agent doit définir « ${key} ».`);
+    return value;
+  }
+
+  function createAgentPlugin({ fileName, content, agentType, visibility, author }) {
+    if (typeof fileName !== 'string' || !fileName.toLocaleLowerCase('en').endsWith('.agent.md')) {
+      throw new Error('Choisissez un fichier d’agent terminé par .agent.md, pas un fichier .prompt.md.');
+    }
+    if (typeof content !== 'string' || !content.trim()) {
+      throw new Error('Le fichier d’agent doit être un fichier texte UTF-8 non vide.');
+    }
+    if (!agentTypes.includes(agentType)) throw new Error('Choisissez une typologie d’agent.');
+    if (!['public', 'private'].includes(visibility)) throw new Error('Choisissez une visibilité.');
+    if (typeof author !== 'string' || !author.trim()) throw new Error('L’équipe propriétaire du marketplace est manquante.');
+    const frontmatter = content.match(/^(?:\uFEFF)?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+    if (!frontmatter) {
+      throw new Error('Le fichier doit commencer par un frontmatter YAML contenant name et description.');
+    }
+    const lines = frontmatter[1].split(/\r?\n/);
+    const name = agentFrontmatterValue(lines, 'name');
+    const description = agentFrontmatterValue(lines, 'description');
+    if (typeof name !== 'string' || !name.trim() || typeof description !== 'string' || !description.trim()) {
+      throw new Error('Le frontmatter doit définir un nom et une description non vides.');
+    }
+    const pluginName = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('en').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!pluginName || pluginName.length > 64) {
+      throw new Error('Le nom de l’agent doit produire un identifiant de plugin de 1 à 64 caractères.');
+    }
+    const profile = `com.github.copilot/agents/${pluginName}.agent.md`;
+    const plugin = {
+      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+      name: pluginName,
+      description,
+      version: '1.0.0',
+      author: { name: author.trim() },
+    };
+    const metadata = {
+      status: 'published',
+      visibility,
+      agents: [{ profile, agent_type: agentType }],
+    };
+    const files = [
+      { path: 'plugin.json', content: JSON.stringify(plugin, null, 2) + '\n' },
+      { path: 'agenthub.json', content: JSON.stringify(metadata, null, 2) + '\n' },
+      { path: 'README.md', content: `# ${name}\n\n${description}\n` },
+      { path: profile, content },
+    ];
+    validatePluginPackage(files);
+    return { name, description, plugin, metadata, files };
   }
 
   function searchText(item) {
@@ -182,5 +323,6 @@ window.AgentCatalog = (() => {
     return payload;
   }
   return { agentTypes, unclassifiedAgentType, normalizePackagePath, isPackageContentPath,
-    validatePackageFiles, validatePluginPackage, filter, typologyGroups, validate };
+    normalizeAgentFolderPath, createAgentFolderPlugin, validatePackageFiles, validatePluginPackage,
+    createAgentPlugin, filter, typologyGroups, validate };
 })();

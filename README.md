@@ -7,7 +7,7 @@ Les anciennes entrées `applications/` et `agents/` restent validées pour compa
 ## Fonctionnalités
 
 - Basculer entre solutions et plugins. L’onglet Agents affiche d’abord les typologies — **Développement**, **Tests/QA**, **Architecture**, **Data** et **Sécurité** — puis les agents et plugins correspondants.
-- Publier un plugin depuis son dossier racine ; `plugin.json`, `agenthub.json`, skills, profils d’agents et ressources sont conservés dans une pull request.
+- Proposer un dossier contenant un `README.md` et un dossier `.github/`, dont l’arborescence est conservée ; Agent Hub prépare les composants Copilot CLI compatibles.
 - Générer le marketplace Copilot CLI depuis les plugins publiés et visibles pour l’audience choisie ; la CI vérifie que `.github/plugin/marketplace.json` est à jour.
 - Copier depuis une fiche les commandes Copilot CLI pour ajouter le marketplace, installer le plugin et le mettre à jour.
 - Rechercher dans les noms, descriptions, propriétaires, identifiants GitLab, technologies, README et contenus texte des fichiers.
@@ -17,7 +17,7 @@ Les anciennes entrées `applications/` et `agents/` restent validées pour compa
 - Télécharger le dossier complet en ZIP, avec un fichier `.code-workspace`.
 - Ouvrir le dépôt à cloner dans VS Code, ou saisir un chemin local pour ouvrir le package et, s’il existe, son profil d’agent. Ces liens ouvrent des ressources ; ils n’exécutent pas l’agent.
 - Utiliser le guide intégré et basculer entre les thèmes clair et sombre ; le choix du thème est conservé dans le navigateur.
-- Soumettre un plugin depuis le formulaire web. Le formulaire vérifie les manifests et références de base ; la validation Python/CI vérifie ensuite les frontmatters, typologies, skills et chemins avant fusion.
+- Soumettre un package depuis le formulaire web sans préparer de plugin ; la validation Python/CI vérifie les profils, skills et chemins avant fusion.
 - Les solutions et anciennes entrées d’application gardent leur flux de pull request historique ; les plugins ne sont visibles qu’après revue et fusion.
 
 Le site ne possède ni backend applicatif ni authentification utilisateur. GitHub héberge le code, les pull requests et, si activé, le site statique.
@@ -147,7 +147,7 @@ Pour associer un ou plusieurs profils `.agent.md` à leurs typologies :
 }
 ```
 
-Un plugin composé uniquement de skills peut utiliser `"agents": []` et définir une typologie au niveau du plugin, par exemple `"agent_type": "Tests/QA"`. Les valeurs reconnues sont `Développement`, `Tests/QA`, `Architecture`, `Data` et `Sécurité`. Un plugin doit contenir au moins un profil d’agent ou un skill avec son `SKILL.md`. Cette version n’accepte pas les hooks, scripts autonomes ni configurations MCP ; `.github/workflows/` est interdit. `status: draft` exclut le plugin du marketplace et de la vitrine.
+Un package sans profil peut utiliser `"agents": []` et définir une typologie au niveau du package, par exemple `"agent_type": "Tests/QA"`. Les valeurs reconnues sont `Développement`, `Tests/QA`, `Architecture`, `Data` et `Sécurité`. Il faut au moins un profil, un skill avec son `SKILL.md` ou un fichier dans `.github/`. Sans profil ni skill compatible, le package est disponible dans la vitrine et en ZIP, mais pas dans le marketplace Copilot CLI. Les hooks, scripts et configurations MCP conservés sous `.github/` ne sont pas automatiquement activés par le plugin ; `.github/workflows/` est interdit. `status: draft` exclut le package du marketplace et de la vitrine.
 
 Avant la pull request, lancer :
 
@@ -292,9 +292,11 @@ Le contrôle des champs des manifests est un sous-ensemble de JSON Schema implé
 
 ### Soumission depuis le site
 
-Pour un plugin, le formulaire demande le dossier complet, valide `plugin.json`, `agenthub.json`, les profils, les skills et leurs typologies, puis crée une branche `publication/<id>-…`. Il ajoute les fichiers du plugin, met à jour `.github/plugin/marketplace.json` et ouvre une pull request. Le plugin n’est publié qu’après revue et fusion.
+Pour proposer un agent, sélectionnez le dossier racine contenant `README.md` et `.github/`, puis renseignez le nom, la description, la typologie et la visibilité. Le README original et tous les fichiers sous `.github/` sont conservés à leurs chemins. Le formulaire refuse les fichiers à la racine autres que `README.md` et interdit `.github/workflows/`. Les profils directement sous `.github/agents/*.agent.md` sont copiés sous `com.github.copilot/agents/` et les skills sous `.github/skills/` sont copiés sous `skills/`. Leurs références locales doivent être vérifiées après copie. La CI exige pour chaque profil adapté un frontmatter YAML `name` et `description`, et un `SKILL.md` valide pour chaque skill.
 
-Le formulaire demande un jeton GitHub fine-grained limité au dépôt, avec les permissions **Contents** et **Pull requests** en écriture. Le jeton est conservé dans le `localStorage` de ce navigateur et n’est pas inclus dans le code source. Ne pas utiliser un jeton partagé ou trop permissif ; le supprimer du stockage après usage. Chaque fichier est limité à 200 Ko. Les solutions et anciennes entrées d’application utilisent encore leur flux de pull request historique.
+Les autres fichiers, notamment prompts, instructions, hooks et configurations MCP, restent dans `.github/` pour récupération et installation manuelles via le ZIP ; ils ne sont pas activés automatiquement par le plugin. Si aucun profil direct ni skill n’est présent, le package n’est pas ajouté au marketplace et aucune commande Copilot CLI n’est affichée. Les scripts des skills peuvent être utilisés par un client après installation : tous les scripts, hooks et serveurs MCP nécessitent une revue renforcée. Agent Hub génère les manifests, crée une branche `publication/<id>-…` et ouvre une pull request ; la publication intervient après revue et fusion.
+
+Le formulaire demande un jeton GitHub fine-grained limité au dépôt, avec les permissions **Contents** et **Pull requests** en écriture. Le jeton est conservé dans le `localStorage` de ce navigateur et envoyé à l’API GitHub pour créer la branche et la pull request ; il n’est pas inclus dans le code source. Ne pas utiliser un jeton partagé ou trop permissif ; le supprimer du stockage après usage. Chaque fichier est limité à 200 Ko. « Privé » ne protège pas les fichiers si le dépôt GitHub est public. Les solutions et anciennes entrées d’application utilisent encore leur flux de pull request historique.
 
 ## Ouvrir dans VS Code
 
