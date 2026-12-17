@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "etude-m2c",
+  "description": "4 agents et un orchestrateur qui permettent de réaliser une étude Move to Cloud de A à Z, incluant également l’étude des migrations IOSW → GATAPE, CFT → SFTP, AXWAY → GYFT, GATE4 → GWARD, etc.\n\nUn script exécutable directement depuis votre poste permet d’enrichir les agents avec des données complémentaires récupérées depuis les serveurs, en lecture seule (READ-ONLY).\n\nVoir le fichier README.md pour plus d’informations.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Agent Hub"
+  }
+}
