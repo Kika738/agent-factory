@@ -1,0 +1,26 @@
+{
+  "status": "published",
+  "visibility": "public",
+  "agents": [
+    {
+      "profile": "com.github.copilot/agents/gatape-auditor.agent.md",
+      "agent_type": "Sécurité"
+    },
+    {
+      "profile": "com.github.copilot/agents/gatape-migration.agent.md",
+      "agent_type": "Sécurité"
+    },
+    {
+      "profile": "com.github.copilot/agents/gatape-rest-migrator.agent.md",
+      "agent_type": "Sécurité"
+    },
+    {
+      "profile": "com.github.copilot/agents/gatape-soap-migrator.agent.md",
+      "agent_type": "Sécurité"
+    },
+    {
+      "profile": "com.github.copilot/agents/gatape-tester.agent.md",
+      "agent_type": "Sécurité"
+    }
+  ]
+}
