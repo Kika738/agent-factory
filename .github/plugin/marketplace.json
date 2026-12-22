@@ -25,6 +25,15 @@
       "author": {
         "name": "Agent Hub"
       }
+    },
+    {
+      "name": "zen",
+      "description": "zen test",
+      "version": "1.0.0",
+      "source": "./plugins/zen",
+      "author": {
+        "name": "Agent Hub"
+      }
     }
   ]
 }
