@@ -15,8 +15,10 @@ Le manifeste `plugin.json` suit le schéma Agent Plugins 1.0.0. Les champs Agent
 
 ## Versions et mises à jour
 
-La version s’applique au plugin complet et suit `MAJEUR.MINEUR.CORRECTIF`. Mettez-la à jour dans `plugin.json` et documentez les changements dans `CHANGELOG.md`. Le dépôt Git conserve l’historique ; le marketplace publie la version courante.
+La version s’applique au plugin complet et suit `MAJEUR.MINEUR.CORRECTIF`. Ajoutez un `CHANGELOG.md` qui mentionne la version dès la première soumission. Pour une mise à jour, changez la version dans `plugin.json` et documentez les changements dans `CHANGELOG.md`. Le dépôt Git conserve l’historique ; le marketplace publie la version courante.
 
 ## Revue et validation
 
 Les scripts et workflows ne sont pas exécutés par le portail. Les liens Markdown relatifs doivent rester à l’intérieur du dossier du plugin. Les fichiers de prévisualisation sont limités à 200 Ko. L’approbation et la fusion de la pull request sont le contrôle qui rend le plugin disponible.
+
+Consultez le rapport **Agent Quality Gate** dans les checks de la pull request et corrigez les erreurs signalées avant de demander une revue. Détails et commande locale : [Porte qualité des agents](README.md#porte-qualité-des-agents).

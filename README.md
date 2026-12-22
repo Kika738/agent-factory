@@ -254,6 +254,20 @@ Le site fonctionne également sous un chemin de dépôt (`/agent-factory/`) : le
 
 Le workflow `validate.yml` vérifie les changements lors des push et pull requests. `deploy-pages.yml` construit l’audience publique sur `main` ou à la demande, puis publie `dist/`. `publish-catalog.yml` est actuellement un placeholder manuel et n’effectue pas de publication.
 
+### Porte qualité des agents
+
+Sur chaque pull request, le job **Agent Quality Gate** vérifie les packages modifiés (`plugins/`, `solutions/`, `applications/`, `agents/`), y compris les brouillons, en appliquant le script et les règles de la branche cible. Le rapport est visible dans **Checks → Agent Quality Gate → Summary**, avec le critère, le fichier et la ligne lorsqu’elle est disponible. Les erreurs font échouer le job ; les avertissements sont à relire. Le contrôle statique ne teste pas le comportement de l’agent et ne remplace pas la revue humaine.
+
+Pour empêcher la fusion malgré un échec, configurer une règle GitHub sur `main` (**Settings → Rules → Rulesets**) : exiger une pull request, les checks `validate` et **Agent Quality Gate** sur une branche à jour, ainsi que l’approbation d’un propriétaire du code déclaré dans [`.github/CODEOWNERS`](.github/CODEOWNERS). Éviter les contournements et ajouter un deuxième expert habilité si le propriétaire actuel soumet lui-même une PR.
+
+Avant de soumettre un nouveau package, on peut lancer le même contrôle localement :
+
+```bash
+python scripts/agent_quality_gate.py --entries plugins/mon-plugin
+```
+
+Les seuils, listes d’autorisation et sévérités sont définis dans [`quality-gate.yaml`](quality-gate.yaml).
+
 ### Confidentialité
 
 Le workflow fourni construit **toujours l’audience publique**. Une entrée marquée `private` est exclue du JSON, des prévisualisations et des ZIP publiés. Toute entrée marquée `public` est publiée intégralement, README et ressources compris. La publication de ces données nécessite donc votre choix explicite dans les métadonnées.
@@ -296,7 +310,7 @@ Pour proposer un agent, sélectionnez un dossier, puis renseignez le nom, la des
 
 Lorsqu’un seul dossier `.github/` est présent dans l’arborescence, ses profils directement sous `agents/*.agent.md` sont copiés sous `com.github.copilot/agents/` et les dossiers de skills ayant un fichier `SKILL.md` sont copiés sous `skills/`. Les dossiers sans `SKILL.md` restent uniquement sous `source/`. Les références locales des composants adaptés doivent être vérifiées après copie. La CI exige pour chaque profil adapté un frontmatter YAML `name` et `description`, et un `SKILL.md` valide pour chaque skill. Si plusieurs dossiers `.github/` sont présents, aucune adaptation automatique n’est faite afin d’éviter les conflits.
 
-Les autres fichiers, notamment prompts, instructions, hooks et configurations MCP, restent sous `source/` pour récupération et installation manuelles via le ZIP ; ils ne sont pas activés automatiquement par le plugin. Sans composant adapté, le package n’est pas ajouté au marketplace et aucune commande Copilot CLI n’est affichée. Les scripts des skills peuvent être utilisés par un client après installation : tous les scripts, hooks et serveurs MCP nécessitent une revue renforcée. Agent Hub génère les manifests, crée une branche `publication/<id>-…` contenant tous les fichiers en un seul commit, puis ouvre une pull request ; la CI ne voit donc jamais un package partiellement envoyé. La publication intervient après revue et fusion.
+Les autres fichiers, notamment prompts, instructions, hooks et configurations MCP, restent sous `source/` pour récupération et installation manuelles via le ZIP ; ils ne sont pas activés automatiquement par le plugin. Sans composant adapté, le package n’est pas ajouté au marketplace et aucune commande Copilot CLI n’est affichée. Les scripts des skills peuvent être utilisés par un client après installation : tous les scripts, hooks et serveurs MCP nécessitent une revue renforcée. Agent Hub génère les manifests et un `CHANGELOG.md` initial, crée une branche `publication/<id>-…` contenant tous les fichiers en un seul commit, puis ouvre une pull request ; la CI ne voit donc jamais un package partiellement envoyé. La publication intervient après revue et fusion.
 
 Le formulaire demande un jeton GitHub fine-grained limité au dépôt, avec les permissions **Contents** et **Pull requests** en écriture. Le jeton est conservé dans le `localStorage` de ce navigateur et envoyé à l’API GitHub pour créer la branche et la pull request ; il n’est pas inclus dans le code source. Ne pas utiliser un jeton partagé ou trop permissif ; le supprimer du stockage après usage. Chaque fichier est limité à 200 Ko. « Privé » ne protège pas les fichiers si le dépôt GitHub est public. Les solutions et anciennes entrées d’application utilisent encore leur flux de pull request historique.
 

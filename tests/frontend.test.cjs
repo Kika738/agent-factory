@@ -114,6 +114,7 @@ const folderPlugin = catalog.createAgentFolderPlugin({files:folderFiles, name:'R
   agentType:'Tests/QA', visibility:'private', author:'Team'});
 assert.equal(folderPlugin.installable, true);
 assert.equal(folderPlugin.readme, '# Documentation originale\n');
+assert.ok(folderPlugin.files.find(file => file.path === 'CHANGELOG.md').content.includes(folderPlugin.plugin.version));
 assert.equal(folderPlugin.files.find(file => file.path === 'source/.github/prompts/review.prompt.md').content, 'Review this.');
 assert.equal(folderPlugin.files.find(file => file.path === 'skills/review/references/checklist.txt').base64, 'AAEC');
 assert.equal(folderPlugin.files.find(file => file.path === 'com.github.copilot/agents/reviewer.agent.md').content,

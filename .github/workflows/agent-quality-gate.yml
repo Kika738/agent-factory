@@ -1,0 +1,33 @@
+name: Agent Quality Gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  agent-quality:
+    name: Agent Quality Gate
+    runs-on: ubuntu-latest
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Charger le validateur et les règles de la branche cible
+        run: |
+          git show "$BASE_SHA:scripts/agent_quality_gate.py" > "$RUNNER_TEMP/agent_quality_gate.py"
+          git show "$BASE_SHA:quality-gate.yaml" > "$RUNNER_TEMP/quality-gate.yaml"
+          git show "$BASE_SHA:requirements.txt" > "$RUNNER_TEMP/agent-quality-requirements.txt"
+          python -I -m pip install -r "$RUNNER_TEMP/agent-quality-requirements.txt"
+      - name: Vérifier les packages modifiés
+        run: |
+          python -I "$RUNNER_TEMP/agent_quality_gate.py" \
+            --root "$GITHUB_WORKSPACE" --config "$RUNNER_TEMP/quality-gate.yaml" \
+            --base "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"

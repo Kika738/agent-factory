@@ -12,6 +12,7 @@ import subprocess
 import sys
 import unicodedata
 from dataclasses import dataclass, field
+from html import escape
 from pathlib import Path
 
 import yaml
@@ -298,7 +299,7 @@ def check_secrets(entry, texts, config, visibility):
         if settings.get('flag_private_ips', True):
             match = PRIVATE_IP.search(text)
             if match:
-                entry.add('secrets', 'warning', f'adresse IP privée {match.group(0)} dans une entrée publique', path,
+                entry.add('secrets', 'warning', 'adresse IP privée dans une entrée publique', path,
                           line_of(text, match.start()))
 
 
@@ -306,7 +307,7 @@ def check_injection(entry, texts):
     for path, text in texts.items():
         for pattern in INJECTION_PATTERNS:
             for match in pattern.finditer(text):
-                entry.add('injection', 'error', f'formulation d’injection de prompt : « {match.group(0)[:80]} »',
+                entry.add('injection', 'error', 'formulation d’injection de prompt détectée',
                           path, line_of(text, match.start()))
         for match in HIDDEN_CHARS.finditer(text):
             if match.start() == 0 and match.group(0) == '\ufeff':
@@ -346,13 +347,13 @@ def check_tools(entry, profiles, config):
                 prefix = tool.split('/', 1)[0]
                 if prefix in servers or prefix in prefixes:
                     continue
-                entry.add('mcp', 'error', f'outil « {tool} » : serveur MCP ou extension « {prefix} » non autorisé', path)
+                entry.add('mcp', 'error', 'un outil référence un serveur MCP ou une extension non autorisés', path)
             elif tool in allowed:
                 continue
             elif tool in review:
                 entry.add('tools', 'warning', f'outil « {tool} » : exécution de commandes, revue renforcée requise', path)
             else:
-                entry.add('tools', 'error', f'outil « {tool} » non autorisé', path)
+                entry.add('tools', 'error', 'outil non autorisé dans `tools`', path)
 
 
 def check_mcp(entry, profiles, config):
@@ -366,7 +367,7 @@ def check_mcp(entry, profiles, config):
             return
         for name in servers:
             if name not in allowed:
-                entry.add('mcp', 'error', f'serveur MCP « {name} » non autorisé ({origin})', path)
+                entry.add('mcp', 'error', f'serveur MCP non autorisé ({origin})', path)
 
     for path, meta in profiles.items():
         if meta and 'mcp-servers' in meta:
@@ -441,8 +442,8 @@ def check_duplicates(entry, profiles, index):
         for key in agent_key(path, meta):
             others = [p for p in index.get(key, []) if p != path]
             for other in others:
-                entry.add('duplicates', 'error', f'nom d’agent « {key} » déjà utilisé par '
-                          f'{other.relative_to(entry.root).as_posix()}', path)
+                other_path = other.relative_to(entry.root).as_posix()
+                entry.add('duplicates', 'error', f'nom d’agent déjà utilisé dans {format_path(other_path)}', path)
             if key in seen and seen[key] != path:
                 continue
             seen[key] = path
@@ -450,15 +451,14 @@ def check_duplicates(entry, profiles, index):
 
 def check_owner(entry, config, manifest, changed_files, base_reader):
     settings = config['owner']
-    try:
-        owner, version, _, _, manifest_path = manifest
-    except TypeError:
-        entry.add('owner', 'error', f'manifeste illisible : {manifest}', entry.folder)
+    if manifest is None:
+        entry.add('owner', 'error', 'manifeste manquant ou illisible', entry.folder)
         return
+    owner, version, _, _, manifest_path = manifest
     if not isinstance(owner, str) or not owner.strip():
         entry.add('owner', 'error', 'propriétaire manquant (owner / author.name)', manifest_path)
     elif any_pattern(settings.get('placeholder_patterns', []), owner.strip()):
-        entry.add('owner', 'error', f'propriétaire non identifié : « {owner} »', manifest_path)
+        entry.add('owner', 'error', 'propriétaire non identifié (valeur provisoire)', manifest_path)
     if not isinstance(version, str) or not re.fullmatch(r'\d+\.\d+\.\d+', version):
         entry.add('owner', 'error', 'version MAJEUR.MINEUR.CORRECTIF attendue', manifest_path)
         version = None
@@ -526,7 +526,7 @@ def check_pii(entry, texts, config):
             if domain in allowed or any(domain.endswith('.' + d) for d in allowed) or \
                     is_placeholder(match.group(0).split('@')[0]):
                 continue
-            report(f'adresse e-mail {match.group(0)}', match, path, text, settings.get('email_severity', 'error'))
+            report('adresse e-mail détectée', match, path, text, settings.get('email_severity', 'error'))
         for match in PHONE_FR.finditer(text):
             report('numéro de téléphone', match, path, text)
         for match in IBAN.finditer(text):
@@ -571,8 +571,8 @@ def run_gate(root, config, selected=None, changed_files=None, base_reader=None):
         try:
             manifest = read_manifest(entry)
             visibility, description = manifest[2], manifest[3]
-        except (OSError, ValueError, yaml.YAMLError, AttributeError) as error:
-            manifest, visibility, description = str(error), 'public', None
+        except (OSError, ValueError, yaml.YAMLError, AttributeError):
+            manifest, visibility, description = None, 'public', None
         check_secrets(entry, texts, config, visibility)
         check_injection(entry, texts)
         check_tools(entry, profiles, config)
@@ -580,6 +580,7 @@ def run_gate(root, config, selected=None, changed_files=None, base_reader=None):
         check_quality(entry, profiles, bodies, config, description)
         check_duplicates(entry, profiles, index)
         check_owner(entry, config, manifest, changed_files, base_reader)
+        check_pii(entry, texts, config)
     return targets
 
 
@@ -587,6 +588,11 @@ def summarize(entries):
     errors = sum(f.severity == 'error' for e in entries for f in e.findings)
     warnings = sum(f.severity == 'warning' for e in entries for f in e.findings)
     return errors, warnings
+
+
+def format_path(path):
+    cleaned = re.sub(r'[\x00-\x1f\x7f]', '?', path)
+    return '<code>' + escape(cleaned).replace('|', '&#124;') + '</code>'
 
 
 def render_report(entries, mode, scope):
@@ -617,24 +623,23 @@ def render_report(entries, mode, scope):
                     cells.append(f'⚠️ {len(found)}')
                 else:
                     cells.append('✅')
-            lines.append(f'| `{entry.rel}` | ' + ' | '.join(cells) + ' |')
+            lines.append(f'| {format_path(entry.rel)} | ' + ' | '.join(cells) + ' |')
         lines.append('')
         for entry in entries:
             if not entry.findings:
                 continue
             lines += [f'<details{" open" if any(f.severity == "error" for f in entry.findings) else ""}>',
-                      f'<summary><code>{entry.rel}</code> — {len(entry.findings)} constat(s)</summary>', '']
+                      f'<summary>{format_path(entry.rel)} — {len(entry.findings)} constat(s)</summary>', '']
             ordered = sorted(entry.findings, key=lambda f: (f.severity != 'error', list(CRITERIA).index(f.criterion)))
             for finding in ordered[:MAX_DETAILS_PER_ENTRY]:
                 icon = '❌' if finding.severity == 'error' else '⚠️'
                 location = finding.file + (f':{finding.line}' if finding.line else '')
                 lines.append(f'- {icon} **{CRITERIA[finding.criterion]}** — {finding.message}'
-                             + (f' (`{location}`)' if location else ''))
+                             + (f' ({format_path(location)})' if location else ''))
             if len(ordered) > MAX_DETAILS_PER_ENTRY:
-                lines.append(f'- … {len(ordered) - MAX_DETAILS_PER_ENTRY} constat(s) supplémentaire(s) dans les logs.')
+                lines.append(f'- … {len(ordered) - MAX_DETAILS_PER_ENTRY} constat(s) supplémentaire(s) non affiché(s).')
             lines += ['', '</details>', '']
-    lines.append('Critères : [`quality-gate.yaml`](../blob/main/quality-gate.yaml). '
-                 'La fusion exige en plus l’approbation d’un expert (CODEOWNERS).')
+    lines.append('Critères : `quality-gate.yaml`. La revue des experts complète ce contrôle automatique.')
     return '\n'.join(lines) + '\n'
 
 

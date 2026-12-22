@@ -156,6 +156,10 @@ window.AgentCatalog = (() => {
     return path;
   }
 
+  function initialChangelog(version) {
+    return { path: 'CHANGELOG.md', content: `# Historique\n\n## ${version}\n\n- Première soumission.\n` };
+  }
+
   function createAgentFolderPlugin({ files, name, description, agentType, visibility, author }) {
     if (typeof name !== 'string' || !name.trim() || typeof description !== 'string' || !description.trim()) {
       throw new Error('Renseignez le nom et la description du package.');
@@ -217,6 +221,7 @@ window.AgentCatalog = (() => {
       { path: 'plugin.json', content: JSON.stringify(plugin, null, 2) + '\n' },
       { path: 'agenthub.json', content: JSON.stringify(metadata, null, 2) + '\n' },
       { path: 'README.md', content: fallbackReadme },
+      initialChangelog(plugin.version),
       ...files.map(file => ({ ...file, path: `source/${file.path}` })), ...adapted,
     ];
     validatePluginPackage(result);
@@ -294,6 +299,7 @@ window.AgentCatalog = (() => {
       { path: 'plugin.json', content: JSON.stringify(plugin, null, 2) + '\n' },
       { path: 'agenthub.json', content: JSON.stringify(metadata, null, 2) + '\n' },
       { path: 'README.md', content: `# ${name}\n\n${description}\n` },
+      initialChangelog(plugin.version),
       { path: profile, content },
     ];
     validatePluginPackage(files);

@@ -1,0 +1,9 @@
+/.github/workflows/ @Kika738
+/.github/CODEOWNERS @Kika738
+/scripts/agent_quality_gate.py @Kika738
+/quality-gate.yaml @Kika738
+/requirements.txt @Kika738
+/plugins/ @Kika738
+/solutions/ @Kika738
+/applications/ @Kika738
+/agents/ @Kika738
