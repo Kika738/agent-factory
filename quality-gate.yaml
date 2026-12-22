@@ -1,0 +1,112 @@
+# Critères de la porte qualité Agent Hub (scripts/agent_quality_gate.py).
+# Toute modification de ce fichier nécessite l'approbation d'un expert (CODEOWNERS).
+# La CI applique la version de la branche cible : une pull request ne peut pas assouplir ses propres règles.
+
+# block : une erreur bloque la pull request ; warn : le rapport est publié sans bloquer.
+mode: block
+
+secrets:
+  # Domaines et adresses internes signalés (avertissement) dans les entrées visibility: public.
+  internal_domains:
+    - intraorange
+    - ftgroup
+    - francetelecom.fr
+  flag_private_ips: true
+
+tools:
+  # Outils utilisables sans revue particulière dans le frontmatter `tools` d'un profil.
+  allowed:
+    - read
+    - search
+    - edit
+    - web
+    - todo
+    - todos
+    - agent
+    - codebase
+    - usages
+    - problems
+    - changes
+    - fetch
+    - githubRepo
+    - findTestFiles
+    - searchResults
+    - testFailure
+    - editFiles
+    - think
+    - vscodeAPI
+    - extensions
+  # Outils acceptés mais signalés en avertissement : exécution de commandes sur le poste.
+  review_required:
+    - execute
+    - runCommands
+    - runInTerminal
+    - runTasks
+    - runTests
+    - terminalLastCommand
+    - terminalSelection
+    - new
+  # Préfixes d'outils d'extensions VS Code autorisés (ex. ms-python.python/*).
+  allowed_extension_prefixes: []
+  # true : un profil sans `tools` explicite est bloqué ; false : simple avertissement.
+  require_declaration: false
+
+mcp:
+  # Serveurs MCP autorisés (frontmatter mcp-servers, fichiers mcp.json, outils `serveur/*`).
+  allowed_servers:
+    - github
+  config_files:
+    - mcp.json
+    - .mcp.json
+    - mcp-config.json
+
+quality:
+  min_description_length: 40
+  min_body_length: 300
+  max_profile_size_kb: 50
+  # Sections attendues dans un profil d'agent : un titre ou un libellé en gras contenant l'un des mots-clés.
+  sections_severity: error
+  required_sections:
+    role: [rôle, role, mission, objectif, purpose, persona, "vous êtes", "you are"]
+    scope: [périmètre, scope, responsabilités, responsibilities, tâches, tasks, workflow, étapes, steps, processus, process, capacités, capabilities]
+    limits: [limites, limits, contraintes, constraints, interdits, interdictions, règles, rules, "ne pas", "ne jamais", "do not", "don't", restrictions, garde-fous, guardrails]
+  placeholder_patterns:
+    - placeholder
+    - to be completed
+    - to be confirmed
+    - à compléter
+    - a completer
+    - à confirmer
+    - replace with
+    - remplacez
+    - ajoutez ici
+    - lorem ipsum
+    - profil de d[ée]monstration
+    - agent de d[ée]monstration
+    - \bTODO\b
+    - \bTBD\b
+    - \bFIXME\b
+
+owner:
+  placeholder_patterns:
+    - to be confirmed
+    - à confirmer
+    - a confirmer
+    - \btbd\b
+    - \btodo\b
+    - unknown
+    - inconnu
+    - "^n/?a$"
+    - "^x+$"
+  require_changelog: true
+
+pii:
+  email_severity: error
+  allowed_email_domains:
+    - example.com
+    - example.org
+    - example.net
+    - users.noreply.github.com
+    - noreply.github.com
+  # Valeurs fictives connues à ignorer (numéros de démonstration, etc.).
+  ignore_values: []
