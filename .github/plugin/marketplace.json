@@ -7,5 +7,24 @@
     "description": "Plugins Copilot de l’équipe",
     "version": "1.0.0"
   },
-  "plugins": []
+  "plugins": [
+    {
+      "name": "ssssssss",
+      "description": "ssssssssss",
+      "version": "1.0.0",
+      "source": "./plugins/ssssssss",
+      "author": {
+        "name": "Agent Hub"
+      }
+    },
+    {
+      "name": "test-agent",
+      "description": "c'est un test",
+      "version": "1.0.0",
+      "source": "./plugins/test-agent",
+      "author": {
+        "name": "Agent Hub"
+      }
+    }
+  ]
 }

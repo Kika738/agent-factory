@@ -1,0 +1,36 @@
+package com.orange.gatape.client.security;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRequest;
+import org.springframework.http.client.ClientHttpRequestExecution;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
+import org.springframework.http.client.ClientHttpResponse;
+
+import java.io.IOException;
+
+/**
+ * Intercepteur RestTemplate Spring permettant d'injecter automatiquement l'en-tête X-IOSW-AUTH
+ * ou le jeton Bearer JWT Okapi v2 pour les requêtes à travers Gat'Ape NNC.
+ */
+public class GatapeAuthInterceptor implements ClientHttpRequestInterceptor {
+
+    private final String authHeaderName; // Ex: "X-IOSW-AUTH" ou "Authorization"
+    private final String authHeaderValue; // Ex: "Basic <credentials>" ou "Bearer <jwt>"
+
+    public GatapeAuthInterceptor(String authHeaderName, String authHeaderValue) {
+        this.authHeaderName = authHeaderName;
+        this.authHeaderValue = authHeaderValue;
+    }
+
+    @Override
+    public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
+            throws IOException {
+        
+        HttpHeaders headers = request.getHeaders();
+        if (!headers.containsKey(authHeaderName)) {
+            headers.add(authHeaderName, authHeaderValue);
+        }
+
+        return execution.execute(request, body);
+    }
+}
