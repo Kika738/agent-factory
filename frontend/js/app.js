@@ -472,15 +472,12 @@ async function createPullRequest(item, token) {
   };
   const branch = `publication/${item.id}-${Date.now().toString(36)}`;
   const head = await api(`git/ref/heads/${encodeURIComponent(base)}`);
-  await api('git/refs', 'POST', { ref: `refs/heads/${branch}`, sha: head.object.sha });
+  const baseCommit = await api(`git/commits/${head.object.sha}`);
   const folder = item.kind === 'plugins' ? `plugins/${item.plugin_id}` : `${item.kind}/${item.id}`;
   const manifest = item.kind === 'solutions' ? 'solution.yaml' : 'application.yaml';
-  const entries = item.kind === 'plugins' ? item.files :
-    [...item.files, { path: manifest, content: fiche(item), base64: b64(fiche(item)) }];
-  for (const file of entries) {
-    await api(`contents/${folder}/${file.path.split('/').map(encodeURIComponent).join('/')}`, 'PUT',
-      { message: `Publier ${item.id} : ${file.path}`, content: file.base64 || b64(file.content), branch });
-  }
+  const entries = (item.kind === 'plugins' ? item.files :
+    [...item.files, { path: manifest, content: fiche(item), base64: b64(fiche(item)) }])
+    .map(file => ({ path: `${folder}/${file.path}`, content: file.base64 || b64(file.content) }));
   if (item.kind === 'plugins') {
     if (!state.data.marketplace || !item.plugin_manifest) {
       throw new Error('Le catalogue ne contient pas les données nécessaires pour mettre à jour le marketplace.');
@@ -497,16 +494,19 @@ async function createPullRequest(item, token) {
       });
       marketplace.plugins.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     }
-    const path = '.github/plugin/marketplace.json';
-    const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-    const existing = await api(`contents/${encodedPath}?ref=${encodeURIComponent(branch)}`);
-    await api(`contents/${encodedPath}`, 'PUT', {
-      message: `Mettre à jour le marketplace pour ${item.plugin_id}`,
-      content: b64(JSON.stringify(marketplace, null, 2) + '\n'),
-      branch,
-      sha: existing.sha,
-    });
+    entries.push({ path: '.github/plugin/marketplace.json', content: b64(JSON.stringify(marketplace, null, 2) + '\n') });
   }
+  // Un seul commit atomique : la CI ne voit jamais un package partiellement envoyé.
+  const tree = [];
+  for (const file of entries) {
+    const blob = await api('git/blobs', 'POST', { content: file.content, encoding: 'base64' });
+    tree.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
+  }
+  const newTree = await api('git/trees', 'POST', { base_tree: baseCommit.tree.sha, tree });
+  const commit = await api('git/commits', 'POST', {
+    message: `Publier ${item.id} (${entries.length} fichiers)`, tree: newTree.sha, parents: [head.object.sha],
+  });
+  await api('git/refs', 'POST', { ref: `refs/heads/${branch}`, sha: commit.sha });
   const pr = await api('pulls', 'POST', {
     title: item.kind === 'plugins' ? `Proposer l’agent ${item.name}` : `Publier l’agent ${item.name}`,
     head: branch, base,
