@@ -25,6 +25,15 @@
       "author": {
         "name": "Agent Hub"
       }
+    },
+    {
+      "name": "test-agent-x",
+      "description": "TEST_agent_x",
+      "version": "1.0.0",
+      "source": "./plugins/test-agent-x",
+      "author": {
+        "name": "Agent Hub"
+      }
     }
   ]
 }
