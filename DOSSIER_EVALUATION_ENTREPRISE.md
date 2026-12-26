@@ -4,6 +4,8 @@
 **Date de préparation :** 15 décembre 2026
 **Statut :** document de travail — les informations marquées « À confirmer » ne sont pas attestées par le dépôt.
 
+> **Instantané historique :** ce dossier décrit l’état examiné le 15 décembre 2026. La distinction de visibilité dans le catalogue a depuis été supprimée ; consultez le README et les sources pour le comportement actuel.
+
 > **Avant tout partage externe :** vérifier l’autorisation de communiquer le code et les contenus. Ce dossier omet volontairement les URL de dépôt, identifiants de personnes, noms de clients, jetons et données métier. Ne pas joindre de copie non expurgée de `site.yaml` ni de contenu client sans validation.
 
 Ce document est un état des lieux technique et une liste de questions à compléter. Il ne constitue ni un audit de sécurité, ni une validation juridique, ni une approbation de mise en production.

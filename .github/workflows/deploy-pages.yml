@@ -33,7 +33,7 @@ jobs:
         run: python scripts/validate_catalog.py
 
       - name: Construire le site
-        run: python scripts/build_site.py --audience public
+        run: python scripts/build_site.py
 
       - name: Configurer GitHub Pages
         uses: actions/configure-pages@v5

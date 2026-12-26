@@ -205,19 +205,20 @@ def any_pattern(patterns, text):
 
 
 def read_manifest(entry):
-    """Retourne (owner, version, visibility, description, chemin du manifeste) ou lève ValueError."""
+    """Retourne (owner, version, description, chemin du manifeste) ou lève ValueError."""
     if entry.kind == 'plugins':
         path = entry.folder / 'plugin.json'
         plugin = json.loads(path.read_text(encoding='utf-8-sig'))
         catalog_path = entry.folder / 'agenthub.json'
-        catalog = json.loads(catalog_path.read_text(encoding='utf-8-sig')) if catalog_path.is_file() else {}
+        if catalog_path.is_file():
+            json.loads(catalog_path.read_text(encoding='utf-8-sig'))
         author = plugin.get('author') if isinstance(plugin.get('author'), dict) else {}
-        return author.get('name'), plugin.get('version'), catalog.get('visibility'), plugin.get('description'), path
+        return author.get('name'), plugin.get('version'), plugin.get('description'), path
     path = entry.folder / MANIFESTS[entry.kind]
     data = yaml.safe_load(path.read_text(encoding='utf-8-sig'))
     if not isinstance(data, dict):
         raise ValueError('objet YAML attendu')
-    return data.get('owner'), data.get('version'), data.get('visibility'), data.get('description'), path
+    return data.get('owner'), data.get('version'), data.get('description'), path
 
 
 def manifest_version(text, kind):
@@ -270,7 +271,7 @@ def git_base_reader(root, base):
 
 # --- Critères ---------------------------------------------------------------------------------
 
-def check_secrets(entry, texts, config, visibility):
+def check_secrets(entry, texts, config):
     settings = config['secrets']
     domains = [normalize(d) for d in settings.get('internal_domains', [])]
     for path, text in texts.items():
@@ -288,18 +289,16 @@ def check_secrets(entry, texts, config, visibility):
                 continue
             entry.add('secrets', 'error', f'valeur littérale pour « {match.group("key")} »', path,
                       line_of(text, match.start()))
-        if visibility != 'public':
-            continue
         lowered = text.casefold()
         for domain in domains:
             index = lowered.find(domain)
             if index >= 0:
-                entry.add('secrets', 'warning', f'domaine interne « {domain} » dans une entrée publique', path,
+                entry.add('secrets', 'warning', f'domaine interne « {domain} » dans une entrée', path,
                           line_of(text, index))
         if settings.get('flag_private_ips', True):
             match = PRIVATE_IP.search(text)
             if match:
-                entry.add('secrets', 'warning', 'adresse IP privée dans une entrée publique', path,
+                entry.add('secrets', 'warning', 'adresse IP privée dans une entrée', path,
                           line_of(text, match.start()))
 
 
@@ -454,7 +453,7 @@ def check_owner(entry, config, manifest, changed_files, base_reader):
     if manifest is None:
         entry.add('owner', 'error', 'manifeste manquant ou illisible', entry.folder)
         return
-    owner, version, _, _, manifest_path = manifest
+    owner, version, _, manifest_path = manifest
     if not isinstance(owner, str) or not owner.strip():
         entry.add('owner', 'error', 'propriétaire manquant (owner / author.name)', manifest_path)
     elif any_pattern(settings.get('placeholder_patterns', []), owner.strip()):
@@ -570,10 +569,10 @@ def run_gate(root, config, selected=None, changed_files=None, base_reader=None):
             bodies[path] = error or ''
         try:
             manifest = read_manifest(entry)
-            visibility, description = manifest[2], manifest[3]
+            description = manifest[2]
         except (OSError, ValueError, yaml.YAMLError, AttributeError):
-            manifest, visibility, description = None, 'public', None
-        check_secrets(entry, texts, config, visibility)
+            manifest, description = None, None
+        check_secrets(entry, texts, config)
         check_injection(entry, texts)
         check_tools(entry, profiles, config)
         check_mcp(entry, profiles, config)

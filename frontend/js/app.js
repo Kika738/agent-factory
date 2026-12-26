@@ -84,7 +84,6 @@ function updateAgentTypeField() {
   });
   $('#plugin-agent-fields').hidden = !isPlugin;
   $('#pub-plugin-agent-type').required = isPlugin;
-  $('#pub-plugin-visibility').required = isPlugin;
   $('#pub-agent-folder').required = isPlugin;
   $('#pub-plugin-name').required = isPlugin;
   $('#pub-plugin-description').required = isPlugin;
@@ -321,7 +320,6 @@ async function load() {
   document.title = state.data.title || 'Agent Hub';
   $('#solutions-count').textContent = state.data.items.filter(item => item.kind === 'solutions').length;
   $('#agents-count').textContent = AgentCatalog.filter(state.data.items, 'agents').length;
-  $('#audience').textContent = state.data.audience === 'public' ? 'Catalogue public' : 'Catalogue interne · accès à contrôler';
   const classification = $('#classification').value;
   categories();
   $('#classification').value = classification;
@@ -370,7 +368,6 @@ async function buildSubmission() {
         name: value('#pub-plugin-name'),
         description: value('#pub-plugin-description'),
         agentType: value('#pub-plugin-agent-type'),
-        visibility: value('#pub-plugin-visibility'),
         author: state.data.marketplace?.owner?.name || 'Agent Hub',
       });
     } catch (error) { return error.message; }
@@ -390,7 +387,6 @@ async function buildSubmission() {
       description: generated.description,
       owner: plugin.author.name,
       version: plugin.version,
-      visibility: metadata.visibility,
       status: metadata.status,
       plugin_manifest: plugin,
       plugin_installable: generated.installable,
@@ -433,7 +429,7 @@ async function buildSubmission() {
   const agentType = value('#pub-agent-type');
   if (kind === 'applications' && !AgentCatalog.agentTypes.includes(agentType)) return 'Choisissez une typologie d’agent.';
   return { id, name: value('#pub-name'), description: value('#pub-description'), owner: value('#pub-owner'), version,
-    visibility: 'public', status: 'published', review_status: 'pending', kind, local: true,
+    status: 'published', review_status: 'pending', kind, local: true,
     technologies: value('#pub-technologies').split(',').map(t => t.trim()).filter(Boolean),
     category: value('#pub-category'),
     ...(profile ? { agent_profile: profile.path } : {}),
@@ -446,7 +442,7 @@ const TOKEN_KEY = 'agent-hub-token';
 function fiche(item) {
   const q = value => JSON.stringify(value);
   const lines = [`id: ${item.id}`, `name: ${q(item.name)}`, `description: ${q(item.description)}`, `owner: ${q(item.owner)}`,
-    `version: ${item.version}`, 'visibility: public', `technologies: ${q(item.technologies)}`,
+    `version: ${item.version}`, `technologies: ${q(item.technologies)}`,
     'status: published', 'review_status: pending'];
   if (item.category) lines.push(`category: ${q(item.category)}`);
   if (item.agent_name) lines.push(`agent_name: ${q(item.agent_name)}`);
@@ -483,8 +479,7 @@ async function createPullRequest(item, token) {
       throw new Error('Le catalogue ne contient pas les données nécessaires pour mettre à jour le marketplace.');
     }
     const marketplace = JSON.parse(JSON.stringify(state.data.marketplace));
-    if (item.plugin_installable && item.status === 'published' &&
-        (state.data.audience === 'private' || item.visibility === 'public')) {
+    if (item.plugin_installable && item.status === 'published') {
       marketplace.plugins.push({
         name: item.plugin_manifest.name,
         description: item.plugin_manifest.description,
@@ -511,7 +506,7 @@ async function createPullRequest(item, token) {
     title: item.kind === 'plugins' ? `Proposer l’agent ${item.name}` : `Publier l’agent ${item.name}`,
     head: branch, base,
     body: item.kind === 'plugins' ?
-      `Package proposé depuis la vitrine par ${item.owner}. L’arborescence originale est conservée sous source/ ; les composants compatibles sont copiés pour Copilot CLI. Les autres fichiers nécessitent une installation manuelle.\n\nVérifiez les références des fichiers adaptés, la typologie, la visibilité et le marketplace. Les hooks, scripts et configurations MCP nécessitent une revue renforcée avant fusion.` :
+      `Package proposé depuis la vitrine par ${item.owner}. L’arborescence originale est conservée sous source/ ; les composants compatibles sont copiés pour Copilot CLI. Les autres fichiers nécessitent une installation manuelle.\n\nVérifiez les références des fichiers adaptés, la typologie et le marketplace. Les hooks, scripts et configurations MCP nécessitent une revue renforcée avant fusion.` :
       `Contenu proposé depuis la vitrine par ${item.owner}.\n\nÀ relire avant fusion.`,
   });
   return pr.html_url;

@@ -17,3 +17,4 @@ jobs:
       - run: python scripts/generate_catalog.py
       - run: git diff --exit-code -- .github/plugin/marketplace.json
       - run: python scripts/validate_catalog.py
+      - run: python scripts/audit_agent_governance.py

@@ -49,7 +49,7 @@ class QualityGateTests(unittest.TestCase):
             'name': 'quality-fixture', 'description': description, 'version': '1.0.0',
             'author': {'name': 'Platform Team'},
         }))
-        self.write(f'{plugin}/agenthub.json', '{"status":"published","visibility":"public"}')
+        self.write(f'{plugin}/agenthub.json', '{"status":"published","visibility":"private"}')
         self.write(f'{plugin}/CHANGELOG.md', '## 1.0.0\n\n- Initial release.\n')
         self.write(f'{plugin}/com.github.copilot/agents/quality-fixture.agent.md', f"""---
 name: Quality Fixture
@@ -66,12 +66,13 @@ Read the affected files, locate the corresponding test cases, and list important
 ## Limits
 Do not modify the source files. Explain what you could not verify and ask the maintainer to review those areas.
 """)
-        self.write(f'{plugin}/source/contacts.txt', 'Documentation sample: contact@example.com\n')
+        self.write(f'{plugin}/source/contacts.txt', 'Documentation sample: contact@example.com\nhost.ftgroup\n')
         self.commit('Add quality fixture')
         result = self.run_gate(base)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(plugin, result.stdout)
         self.assertNotIn('agents/legacy', result.stdout)
+        self.assertIn('domaine interne', result.stdout)
 
         email = 'contributor@contact.invalid'
         self.write(f'{plugin}/source/contacts.txt', f'Contact: {email}\n')

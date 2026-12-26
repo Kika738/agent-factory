@@ -6,7 +6,7 @@
 mode: block
 
 secrets:
-  # Domaines et adresses internes signalés (avertissement) dans les entrées visibility: public.
+  # Domaines et adresses internes signalés (avertissement) dans les entrées.
   internal_domains:
     - intraorange
     - ftgroup

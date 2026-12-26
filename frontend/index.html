@@ -8,8 +8,11 @@
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/themes.css">
   <link rel="stylesheet" href="css/demo.css">
+  <link rel="stylesheet" href="css/assistant.css">
   <script src="js/vscode.js" defer></script>
   <script src="js/catalog.js" defer></script>
+  <script src="js/assistant-core.js" defer></script>
+  <script src="js/assistant.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -18,6 +21,7 @@
     <span class="topnote">Le savoir-faire des équipes, dans GitHub Copilot.</span>
     <div class="topbar-actions">
       <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Thème sombre" title="Basculer le thème clair ou sombre"><span class="theme-toggle-track" aria-hidden="true"></span><span>Thème sombre</span></button>
+      <button class="primary assistant-launch" id="assistant-button" type="button">Créer avec l’assistant</button>
       <button class="text-button" id="upload-button">Proposer un agent +</button>
       <button class="text-button" id="guide-button">Comment ça marche ↗</button>
     </div>
@@ -38,12 +42,55 @@
         <label class="search-label"><span class="sr-only">Rechercher un nom, une technologie, une équipe ou un contenu d’agent</span><input type="search" id="search" placeholder="Rechercher un nom, une technologie, une équipe, un contenu d’agent…"></label>
         <label id="classification-filter"><span id="classification-label" class="sr-only">Catégorie</span><select id="classification"></select></label>
       </div>
-      <div class="section-label"><span id="result-count" aria-live="polite">Chargement…</span><button id="typology-back" class="text-button" hidden>Toutes les typologies</button><span id="audience"></span></div>
+      <div class="section-label"><span id="result-count" aria-live="polite">Chargement…</span><button id="typology-back" class="text-button" hidden>Toutes les typologies</button></div>
       <div class="grid" id="catalog" aria-busy="true"></div>
       <div class="message" id="message" hidden></div>
     </section>
     <footer>Agent Hub · GitHub est la source du catalogue. Le code applicatif reste dans GitLab.</footer>
   </main>
+  <dialog id="assistant-dialog" class="assistant-dialog" aria-labelledby="assistant-title" aria-describedby="assistant-description">
+    <div class="assistant-heading">
+      <div>
+        <span class="eyebrow">ASSISTANT DE CRÉATION</span>
+        <h2 id="assistant-title">Transformez votre besoin en brief clair</h2>
+        <p id="assistant-description">Décrivez le travail que vous souhaitez confier à un agent ou un skill. Vous pourrez ensuite transmettre ce brief à l’assistant IA.</p>
+      </div>
+      <button class="close" id="close-assistant" type="button" aria-label="Fermer l’assistant">×</button>
+    </div>
+    <p class="assistant-notice" role="note">La génération IA et la recherche dans la base de connaissances ne sont pas encore connectées. Cette étape prépare votre brief localement ; rien n’est envoyé ni enregistré. N’incluez pas de secrets ni de données sensibles.</p>
+    <div class="assistant-workspace">
+      <form id="assistant-form" class="assistant-form">
+        <fieldset>
+          <legend>Que souhaitez-vous créer ?</legend>
+          <div class="assistant-kind-options">
+            <label><input type="radio" name="kind" value="agent" checked> <span>Un agent</span></label>
+            <label><input type="radio" name="kind" value="skill"> <span>Un skill</span></label>
+          </div>
+        </fieldset>
+        <label for="assistant-objective">Quel besoin souhaitez-vous couvrir ?</label>
+        <textarea id="assistant-objective" name="objective" rows="5" minlength="10" maxlength="1600" required placeholder="Ex. Aider l’équipe à analyser les erreurs dans les logs d’une application Spring Boot et proposer des pistes de diagnostic."></textarea>
+        <label for="assistant-technologies">Technologies ou outils concernés <span>(facultatif)</span></label>
+        <input id="assistant-technologies" name="technologies" maxlength="300" placeholder="Ex. Java, Spring Boot, Kibana">
+        <label for="assistant-knowledge">Sources de connaissance à consulter <span>(facultatif)</span></label>
+        <input id="assistant-knowledge" name="knowledge" maxlength="500" placeholder="Ex. standards d’architecture, runbook de l’application">
+        <label for="assistant-context">Contexte et limites à respecter <span>(facultatif)</span></label>
+        <textarea id="assistant-context" name="context" rows="3" maxlength="1000" placeholder="Ex. Utiliser uniquement la documentation validée par l’équipe. Ne pas modifier le code."></textarea>
+        <div class="assistant-form-actions">
+          <button class="primary" type="submit">Structurer mon brief</button>
+          <button class="text-button" id="assistant-reset" type="reset">Effacer</button>
+        </div>
+      </form>
+      <section class="assistant-preview" aria-labelledby="assistant-preview-title">
+        <div class="assistant-preview-heading">
+          <div><span class="eyebrow">ÉTAPE 1 SUR 2</span><h3 id="assistant-preview-title">Brief de départ</h3></div>
+          <button class="secondary" id="assistant-copy" type="button" disabled>Copier</button>
+        </div>
+        <p id="assistant-empty" class="assistant-empty">Votre brief structuré apparaîtra ici après avoir décrit votre besoin.</p>
+        <pre id="assistant-output" hidden></pre>
+        <p id="assistant-status" class="assistant-status" aria-live="polite"></p>
+      </section>
+    </div>
+  </dialog>
   <dialog id="detail-dialog" aria-labelledby="detail-title">
     <div class="dialog-top"><span class="eyebrow" id="detail-kind"></span><button class="close" id="close-detail" aria-label="Fermer la fiche">×</button></div>
     <h2 id="detail-title"></h2>
@@ -106,12 +153,7 @@
         <textarea id="pub-plugin-description" rows="2" placeholder="Description du package"></textarea>
         <label class="small" for="pub-plugin-agent-type">Typologie d’agent</label>
         <select id="pub-plugin-agent-type"></select>
-        <label class="small" for="pub-plugin-visibility">Visibilité après fusion</label>
-        <select id="pub-plugin-visibility">
-          <option value="public">Public</option>
-          <option value="private">Privé</option>
-        </select>
-        <p class="small">Public rendra l’agent visible sur le site. « Privé » ne protège pas les fichiers si le dépôt GitHub est public. N’incluez aucun secret, mot de passe ou donnée client.</p>
+        <p class="small">N’incluez aucun secret, mot de passe ou donnée client.</p>
         <p class="small">Avec un seul dossier .github, ses profils directs et les skills ayant un SKILL.md sont copiés pour Copilot CLI ; vérifiez leurs références. Les autres fichiers restent disponibles pour installation manuelle. Sans .github ou s’il y en a plusieurs, aucun composant n’est copié. Le README à la racine, ou unique dans le dossier, est affiché sur la fiche. Les workflows sont interdits. Les hooks, scripts et serveurs MCP demandent une revue renforcée.</p>
         <label class="small" for="pub-agent-folder">Dossier à proposer (200 Ko maximum par fichier)</label>
         <input id="pub-agent-folder" type="file" multiple webkitdirectory>

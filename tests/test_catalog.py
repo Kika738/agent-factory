@@ -5,11 +5,13 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from catalog_lib import ROOT, build, read_entries, generate
+from audit_agent_governance import audit, main as governance_main
 
 
 class ProjectFixture:
@@ -23,15 +25,17 @@ class ProjectFixture:
             (self.root / folder).mkdir()
         (self.root / 'site.yaml').write_text('title: Test\nrepository_url: ""\n')
 
-    def entry(self, id='example', kind='solutions', visibility='public'):
+    def entry(self, id='example', kind='solutions', visibility=None):
         folder = self.root / kind / id
         profile = folder / '.github' / 'agents' / (id + '.agent.md')
         profile.parent.mkdir(parents=True)
         profile.write_text('---\nname: Example\ndescription: Test fixture\n---\n\n# Test\n')
         (folder / 'README.md').write_text('# Test fixture\n')
         meta = dict(id=id, name='Test', description='Test fixture', owner='Test', version='1.0.0',
-                    visibility=visibility, technologies=['Python'],
+                    technologies=['Python'],
                     agent_profile=f'.github/agents/{id}.agent.md')
+        if visibility is not None:
+            meta['visibility'] = visibility
         if kind != 'agents':
             meta['category'] = 'Test'
         if kind == 'applications':
@@ -44,7 +48,7 @@ class ProjectFixture:
         path.write_text(yaml.safe_dump(meta))
         return folder, path, meta
 
-    def plugin(self, name='review-tools', visibility='public', status='published', with_agent=True):
+    def plugin(self, name='review-tools', visibility=None, status='published', with_agent=True):
         folder = self.root / 'plugins' / name
         folder.mkdir(parents=True)
         (folder / 'README.md').write_text('# Review tools\n')
@@ -53,7 +57,9 @@ class ProjectFixture:
             'name': name, 'description': 'Tools for reviewing changes.', 'version': '1.2.0',
             'author': {'name': 'Platform team'},
         }))
-        metadata = {'status': status, 'visibility': visibility, 'agents': []}
+        metadata = {'status': status, 'agents': []}
+        if visibility is not None:
+            metadata['visibility'] = visibility
         if with_agent:
             profile_path = 'com.github.copilot/agents/reviewer.agent.md'
             profile = folder / profile_path
@@ -72,6 +78,53 @@ class ProjectFixture:
 
 
 class ProjectTest(ProjectFixture, unittest.TestCase):
+    def test_governance_audit_reports_published_plugins_only(self):
+        complete = self.plugin('complete')
+        metadata_path = complete / 'agenthub.json'
+        metadata = json.loads(metadata_path.read_text())
+        metadata['governance'] = {
+            'business_owner': 'Product team', 'technical_owner': 'Platform team',
+            'criticality': 'high', 'review_due': '2099-12-31',
+        }
+        metadata_path.write_text(json.dumps(metadata))
+        overdue = self.plugin('overdue')
+        overdue_path = overdue / 'agenthub.json'
+        overdue_metadata = json.loads(overdue_path.read_text())
+        overdue_metadata['governance'] = {**metadata['governance'], 'review_due': '2000-01-01'}
+        overdue_path.write_text(json.dumps(overdue_metadata))
+        self.plugin('missing')
+        self.plugin('draft', status='draft')
+        self.assertEqual(audit(self.root), [
+            ('missing', ['gouvernance absente']),
+            ('overdue', ['review_due dépassée (2000-01-01)']),
+        ])
+        self.assertEqual(len(read_entries(self.root)), 3)
+
+    def test_governance_rejects_malformed_metadata(self):
+        folder = self.plugin()
+        path = folder / 'agenthub.json'
+        metadata = json.loads(path.read_text())
+        for governance in (
+            None, {'unexpected': 'value'}, {'technical_owner': '  '},
+            {'criticality': 'urgent'}, {'review_due': '2025-02-29'},
+            {'review_due': '2025-2-01'},
+        ):
+            with self.subTest(governance=governance):
+                metadata['governance'] = governance
+                path.write_text(json.dumps(metadata))
+                with self.assertRaisesRegex(ValueError, 'governance'):
+                    read_entries(self.root)
+
+    def test_governance_strict_mode_fails_for_gaps(self):
+        with patch('audit_agent_governance.audit', return_value=[('example', ['gouvernance absente'])]):
+            with patch.object(sys, 'argv', ['audit_agent_governance.py']):
+                self.assertEqual(governance_main(), 0)
+            with patch.object(sys, 'argv', ['audit_agent_governance.py', '--strict']):
+                self.assertEqual(governance_main(), 1)
+        with patch('audit_agent_governance.audit', return_value=[]):
+            with patch.object(sys, 'argv', ['audit_agent_governance.py', '--strict']):
+                self.assertEqual(governance_main(), 0)
+
     def test_empty_catalog_builds(self):
         output = build(self.root)
         data = json.loads((output / 'data/catalog.json').read_text())
@@ -185,20 +238,15 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'\.github/workflows'):
             read_entries(self.root)
 
-    def test_private_and_draft_plugins_do_not_leak_into_public_marketplace(self):
+    def test_legacy_visibility_does_not_exclude_published_plugins(self):
         self.plugin('private-plugin', visibility='private')
         self.plugin('draft-plugin', status='draft')
-        public = build(self.root, 'public')
-        public_text = (public / 'data/catalog.json').read_text()
-        self.assertNotIn('private-plugin', public_text)
-        self.assertNotIn('draft-plugin', public_text)
-        public_marketplace = json.loads((self.root / '.github/plugin/marketplace.json').read_text())
-        self.assertEqual(public_marketplace['plugins'], [])
-        private = build(self.root, 'private')
-        private_data = json.loads((private / 'data/catalog.json').read_text())
-        self.assertEqual([item['plugin_id'] for item in private_data['items']], ['private-plugin'])
-        private_marketplace = json.loads((self.root / '.github/plugin/marketplace.json').read_text())
-        self.assertEqual([item['name'] for item in private_marketplace['plugins']], ['private-plugin'])
+        output = build(self.root)
+        data = json.loads((output / 'data/catalog.json').read_text())
+        self.assertEqual([item['plugin_id'] for item in data['items']], ['private-plugin'])
+        self.assertNotIn('visibility', data['items'][0])
+        marketplace = json.loads((self.root / '.github/plugin/marketplace.json').read_text())
+        self.assertEqual([item['name'] for item in marketplace['plugins']], ['private-plugin'])
 
     def test_plugin_profiles_and_workflows_are_validated(self):
         folder = self.plugin()
@@ -323,24 +371,24 @@ class ProjectTest(ProjectFixture, unittest.TestCase):
         entries = read_entries(self.root)
         self.assertEqual(entries[0]['id'], 'migration-gate4-gward')
 
-    def test_public_build_excludes_private_names_and_resources(self):
+    def test_legacy_visibility_does_not_exclude_published_resources(self):
         self.entry()
         folder, _, _ = self.entry('confidential', visibility='private')
         (folder / 'internal.txt').write_text('PRIVATE_SENTINEL_123')
-        output = build(self.root, 'public')
+        output = build(self.root)
         text = (output / 'data/catalog.json').read_text()
-        self.assertNotIn('confidential', text)
-        self.assertNotIn('PRIVATE_SENTINEL_123', text)
-        self.assertEqual(len(list((output / 'downloads').glob('*.zip'))), 1)
-        self.assertFalse(any('confidential' in p.name for p in output.rglob('*')))
+        self.assertIn('confidential', text)
+        self.assertIn('PRIVATE_SENTINEL_123', text)
+        self.assertEqual(len(list((output / 'downloads').glob('*.zip'))), 2)
 
-    def test_rebuild_removes_previously_exported_private_assets(self):
-        self.entry('private-entry', visibility='private')
-        output = build(self.root, 'private')
+    def test_rebuild_removes_assets_of_draft_entries(self):
+        _, path, meta = self.entry('draft-entry')
+        output = build(self.root)
         self.assertEqual(len(list((output / 'downloads').glob('*.zip'))), 1)
-        build(self.root, 'public')
+        path.write_text(yaml.safe_dump({**meta, 'status': 'draft'}))
+        build(self.root)
         self.assertFalse((output / 'downloads').exists())
-        self.assertNotIn('private-entry', (output / 'data/catalog.json').read_text())
+        self.assertNotIn('draft-entry', (output / 'data/catalog.json').read_text())
 
     def test_pending_submission_and_expert_only_verdicts(self):
         folder, path, meta = self.entry('submitted')

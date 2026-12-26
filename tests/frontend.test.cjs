@@ -3,10 +3,16 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const context = { window: {} };
-for (const name of ['catalog', 'vscode']) {
+for (const name of ['catalog', 'vscode', 'assistant-core']) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../frontend/js', name + '.js'), 'utf8'), context);
 }
 const { AgentVSCode: vscode, AgentCatalog: catalog } = context.window;
+const assistant = context.window.AgentAssistantCore;
+assert.match(assistant.buildBrief({kind:'agent', objective:'Analyser les erreurs de l’application',
+  knowledge:'Runbook applicatif'}), /Sources de connaissance à consulter\nRunbook applicatif/);
+assert.match(assistant.buildBrief({kind:'skill', objective:'Générer des tests unitaires'}), /Brief de création — Skill/);
+assert.throws(() => assistant.buildBrief({kind:'agent', objective:'court'}), /au moins 10 caractères/);
+assert.throws(() => assistant.buildBrief({kind:'unknown', objective:'Besoin valide assez long'}), /Choisissez un agent ou un skill/);
 assert.equal(vscode.cloneLink(''), null);
 assert.equal(vscode.cloneLink('https://token@github.com/org/repo'), null);
 assert.equal(vscode.cloneLink('https://github.com/org/repo'),
@@ -68,12 +74,16 @@ assert.doesNotThrow(() => catalog.validatePackageFiles([
 const pluginFiles = [
   {path:'plugin.json', content:JSON.stringify({$schema:'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
     name:'review-tools', description:'Review helpers', version:'1.0.0', author:{name:'Platform'}})},
-  {path:'agenthub.json', content:JSON.stringify({status:'published', visibility:'public', agents:[],
+  {path:'agenthub.json', content:JSON.stringify({status:'published', agents:[],
     agent_type:'Tests/QA'})},
   {path:'README.md', content:'# Review tools'},
   {path:'skills/review/SKILL.md', content:'---\nname: review\ndescription: Review changes.\n---\n'},
 ];
 assert.equal(catalog.validatePluginPackage(pluginFiles).plugin.name, 'review-tools');
+const legacyPluginFiles = [...pluginFiles];
+legacyPluginFiles[1] = {path:'agenthub.json', content:JSON.stringify({status:'published', visibility:'private',
+  agents:[], agent_type:'Tests/QA'})};
+assert.equal(catalog.validatePluginPackage(legacyPluginFiles).plugin.name, 'review-tools');
 assert.throws(() => catalog.validatePluginPackage(pluginFiles.slice(0, 3)), /Ajoutez au moins/);
 const profilePath = 'com.github.copilot/agents/reviewer.agent.md';
 const agentPluginFiles = [...pluginFiles,
@@ -87,21 +97,21 @@ assert.throws(() => catalog.validatePluginPackage([...pluginFiles, {path:'.githu
 const generatedAgentPlugin = catalog.createAgentPlugin({
   fileName:'build-from-spec.agent.md',
   content:'---\nname: "Build from Spec"\ndescription: >-\n  Turns a project specification into a practical plan.\n---\n\nCreate the plan.',
-  agentType:'Architecture', visibility:'public', author:'Agent Hub',
+  agentType:'Architecture', author:'Agent Hub',
 });
 assert.equal(generatedAgentPlugin.plugin.name, 'build-from-spec');
+assert.equal(Object.hasOwn(generatedAgentPlugin.metadata, 'visibility'), false);
 assert.equal(generatedAgentPlugin.metadata.agents[0].profile,
   'com.github.copilot/agents/build-from-spec.agent.md');
 assert.equal(generatedAgentPlugin.files.find(file => file.path === 'README.md').content,
   '# Build from Spec\n\nTurns a project specification into a practical plan.\n');
 assert.equal(catalog.validatePluginPackage(generatedAgentPlugin.files).plugin.name, 'build-from-spec');
 assert.throws(() => catalog.createAgentPlugin({
-  fileName:'build-from-spec.prompt.md', content:'prompt', agentType:'Architecture',
-  visibility:'public', author:'Agent Hub',
+  fileName:'build-from-spec.prompt.md', content:'prompt', agentType:'Architecture', author:'Agent Hub',
 }), /\.agent\.md/);
 assert.throws(() => catalog.createAgentPlugin({
   fileName:'agent.agent.md', content:'Instructions without frontmatter',
-  agentType:'Architecture', visibility:'public', author:'Agent Hub',
+  agentType:'Architecture', author:'Agent Hub',
 }), /frontmatter YAML/);
 const folderFiles = [
   {path:'README.md', content:'# Documentation originale\n'},
@@ -111,8 +121,9 @@ const folderFiles = [
   {path:'.github/prompts/review.prompt.md', content:'Review this.'},
 ];
 const folderPlugin = catalog.createAgentFolderPlugin({files:folderFiles, name:'Review', description:'Review package',
-  agentType:'Tests/QA', visibility:'private', author:'Team'});
+  agentType:'Tests/QA', author:'Team'});
 assert.equal(folderPlugin.installable, true);
+assert.equal(Object.hasOwn(folderPlugin.metadata, 'visibility'), false);
 assert.equal(folderPlugin.readme, '# Documentation originale\n');
 assert.ok(folderPlugin.files.find(file => file.path === 'CHANGELOG.md').content.includes(folderPlugin.plugin.version));
 assert.equal(folderPlugin.files.find(file => file.path === 'source/.github/prompts/review.prompt.md').content, 'Review this.');
@@ -120,7 +131,7 @@ assert.equal(folderPlugin.files.find(file => file.path === 'skills/review/refere
 assert.equal(folderPlugin.files.find(file => file.path === 'com.github.copilot/agents/reviewer.agent.md').content,
   folderFiles[1].content);
 const manualPlugin = catalog.createAgentFolderPlugin({files:[folderFiles[0], folderFiles[4]], name:'Manual',
-  description:'Manual files', agentType:'Tests/QA', visibility:'private', author:'Team'});
+  description:'Manual files', agentType:'Tests/QA', author:'Team'});
 assert.equal(manualPlugin.installable, false);
 assert.equal(manualPlugin.metadata.agent_type, 'Tests/QA');
 assert.throws(() => catalog.normalizeAgentFolderPath('package/.github/workflows/build.yml'), /workflows/);
@@ -130,7 +141,7 @@ const nestedPlugin = catalog.createAgentFolderPlugin({files:[
   {path:'agentic_migration_gatape/.github/agents/a.agent.md', content:folderFiles[1].content},
   {path:'other/asset.bin', content:null, base64:'AAEC'},
   {path:'plugin.json', content:'original manifest'},
-], name:'Nested', description:'Nested package', agentType:'Tests/QA', visibility:'private', author:'Team'});
+], name:'Nested', description:'Nested package', agentType:'Tests/QA', author:'Team'});
 assert.equal(nestedPlugin.readme, '# Documentation');
 assert.equal(nestedPlugin.metadata.readme, 'source/agentic_migration_gatape/README.md');
 assert.equal(nestedPlugin.files.find(f => f.path === 'source/agentic_migration_gatape/.github/AGENTS.md').content, 'Instructions');
@@ -140,13 +151,13 @@ assert.equal(nestedPlugin.installable, true);
 const multipleRoots = catalog.createAgentFolderPlugin({files:[
   {path:'one/.github/agents/a.agent.md', content:folderFiles[1].content},
   {path:'two/.github/agents/b.agent.md', content:folderFiles[1].content},
-], name:'Multiple', description:'Multiple trees', agentType:'Data', visibility:'private', author:'Team'});
+], name:'Multiple', description:'Multiple trees', agentType:'Data', author:'Team'});
 assert.equal(multipleRoots.installable, false);
 assert.equal(multipleRoots.files.filter(f => f.path.startsWith('source/')).length, 2);
 assert.equal(multipleRoots.metadata.readme, undefined);
 const incompleteSkill = catalog.createAgentFolderPlugin({files:[
   {path:'.github/skills/partial/references/note.md', content:'Notes'},
-], name:'Incomplete', description:'Incomplete skill', agentType:'Data', visibility:'private', author:'Team'});
+], name:'Incomplete', description:'Incomplete skill', agentType:'Data', author:'Team'});
 assert.equal(incompleteSkill.installable, false);
 assert.equal(incompleteSkill.files.find(f => f.path === 'source/.github/skills/partial/references/note.md').content, 'Notes');
 assert.equal(incompleteSkill.files.some(f => f.path.startsWith('skills/')), false);

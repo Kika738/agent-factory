@@ -115,8 +115,9 @@ window.AgentCatalog = (() => {
       throw new Error('Le manifeste plugin.json doit définir le nom, la description, la version et author.name.');
     }
     if (!metadata || typeof metadata !== 'object' || !['draft', 'published'].includes(metadata.status) ||
-        !['public', 'private'].includes(metadata.visibility) || !Array.isArray(metadata.agents)) {
-      throw new Error('agenthub.json doit définir status, visibility et la liste agents.');
+        ('visibility' in metadata && !['public', 'private'].includes(metadata.visibility)) ||
+        !Array.isArray(metadata.agents)) {
+      throw new Error('agenthub.json doit définir status et la liste agents.');
     }
     const profiles = files.filter(file => {
       const path = file.path.toLocaleLowerCase('en');
@@ -160,12 +161,11 @@ window.AgentCatalog = (() => {
     return { path: 'CHANGELOG.md', content: `# Historique\n\n## ${version}\n\n- Première soumission.\n` };
   }
 
-  function createAgentFolderPlugin({ files, name, description, agentType, visibility, author }) {
+  function createAgentFolderPlugin({ files, name, description, agentType, author }) {
     if (typeof name !== 'string' || !name.trim() || typeof description !== 'string' || !description.trim()) {
       throw new Error('Renseignez le nom et la description du package.');
     }
     if (!agentTypes.includes(agentType)) throw new Error('Choisissez une typologie d’agent.');
-    if (!['public', 'private'].includes(visibility)) throw new Error('Choisissez une visibilité.');
     if (typeof author !== 'string' || !author.trim()) throw new Error('Le propriétaire du marketplace est manquant.');
     const pluginName = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
       .toLocaleLowerCase('en').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -214,7 +214,7 @@ window.AgentCatalog = (() => {
       $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
       name: pluginName, description: description.trim(), version: '1.0.0', author: { name: author.trim() },
     };
-    const metadata = { status: 'published', visibility, agents: profiles,
+    const metadata = { status: 'published', agents: profiles,
       ...(!profiles.length ? { agent_type: agentType } : {}),
       ...(readme ? { readme: `source/${readme.path}` } : {}) };
     const result = [
@@ -257,7 +257,7 @@ window.AgentCatalog = (() => {
     return value;
   }
 
-  function createAgentPlugin({ fileName, content, agentType, visibility, author }) {
+  function createAgentPlugin({ fileName, content, agentType, author }) {
     if (typeof fileName !== 'string' || !fileName.toLocaleLowerCase('en').endsWith('.agent.md')) {
       throw new Error('Choisissez un fichier d’agent terminé par .agent.md, pas un fichier .prompt.md.');
     }
@@ -265,7 +265,6 @@ window.AgentCatalog = (() => {
       throw new Error('Le fichier d’agent doit être un fichier texte UTF-8 non vide.');
     }
     if (!agentTypes.includes(agentType)) throw new Error('Choisissez une typologie d’agent.');
-    if (!['public', 'private'].includes(visibility)) throw new Error('Choisissez une visibilité.');
     if (typeof author !== 'string' || !author.trim()) throw new Error('L’équipe propriétaire du marketplace est manquante.');
     const frontmatter = content.match(/^(?:\uFEFF)?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
     if (!frontmatter) {
@@ -292,7 +291,6 @@ window.AgentCatalog = (() => {
     };
     const metadata = {
       status: 'published',
-      visibility,
       agents: [{ profile, agent_type: agentType }],
     };
     const files = [

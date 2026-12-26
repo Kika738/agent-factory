@@ -5,6 +5,7 @@ import re
 import shutil
 import time
 import zipfile
+from datetime import date
 from pathlib import Path, PurePosixPath
 
 import yaml
@@ -14,6 +15,36 @@ STATUS_LABELS = {'pending': 'En attente de revue', 'validated': 'Validé', 'need
                  'published': 'Publié'}
 AGENT_TYPES = ('Développement', 'Tests/QA', 'Architecture', 'Data', 'Sécurité')
 AGENT_PLUGIN_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json'
+GOVERNANCE_FIELDS = ('business_owner', 'technical_owner', 'criticality', 'review_due')
+
+
+def governance_issues(metadata, today=None):
+    """Validate governance metadata and return missing or overdue items."""
+    if 'governance' not in metadata:
+        return ['gouvernance absente']
+    governance = metadata['governance']
+    if not isinstance(governance, dict) or set(governance) - set(GOVERNANCE_FIELDS):
+        raise ValueError('governance doit être un objet contenant uniquement les champs autorisés')
+    issues = []
+    for field in GOVERNANCE_FIELDS:
+        if field not in governance:
+            issues.append(f'{field} manquant')
+            continue
+        value = governance[field]
+        if not isinstance(value, str) or not value.strip() or value != value.strip():
+            raise ValueError(f'governance.{field} doit être un texte non vide sans espaces autour')
+        if field == 'criticality' and value not in ('low', 'medium', 'high'):
+            raise ValueError('governance.criticality doit être low, medium ou high')
+        if field == 'review_due':
+            try:
+                if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+                    raise ValueError
+                due = date.fromisoformat(value)
+            except ValueError as error:
+                raise ValueError('governance.review_due doit être une date valide AAAA-MM-JJ') from error
+            if due < (today or date.today()):
+                issues.append(f'review_due dépassée ({value})')
+    return issues
 
 
 def load_yaml(path):
@@ -220,10 +251,16 @@ def read_plugins(root=ROOT):
                                        any(not isinstance(value, dict) for value in plugin['extensions'].values())):
             raise ValueError(f'{plugin_path}: extensions doit contenir des objets par namespace')
         catalog = json.loads(catalog_path.read_text(encoding='utf-8'))
-        if not isinstance(catalog, dict) or set(catalog) - {'status', 'visibility', 'agents', 'agent_type', 'readme'}:
+        if not isinstance(catalog, dict) or set(catalog) - {'status', 'visibility', 'agents', 'agent_type', 'readme', 'governance'}:
             raise ValueError(f'{catalog_path}: métadonnées de vitrine invalides')
-        if catalog.get('status') not in ('draft', 'published') or catalog.get('visibility') not in ('public', 'private'):
-            raise ValueError(f'{catalog_path}: status ou visibility invalide')
+        if catalog.get('status') not in ('draft', 'published'):
+            raise ValueError(f'{catalog_path}: status invalide')
+        if 'visibility' in catalog and catalog['visibility'] not in ('public', 'private'):
+            raise ValueError(f'{catalog_path}: ancienne visibility invalide')
+        try:
+            governance_issues(catalog)
+        except ValueError as error:
+            raise ValueError(f'{catalog_path}: {error}') from error
         readme_path = folder / 'README.md'
         if 'readme' in catalog:
             if not isinstance(catalog['readme'], str):
@@ -261,7 +298,6 @@ def read_plugins(root=ROOT):
                 'description': frontmatter['description'],
                 'owner': author['name'],
                 'version': version,
-                'visibility': catalog['visibility'],
                 'status': catalog['status'],
                 'agent_type': spec['agent_type'],
                 'agent_profile': profile_path,
@@ -289,7 +325,6 @@ def read_plugins(root=ROOT):
                 'description': plugin['description'],
                 'owner': author['name'],
                 'version': version,
-                'visibility': catalog['visibility'],
                 'status': catalog['status'],
                 'agent_type': agent_type,
                 'agent_name': plugin_name,
@@ -333,15 +368,11 @@ def marketplace_settings(root=ROOT):
     return {'name': name, 'owner': owner, 'description': description, 'version': version}
 
 
-def marketplace_document(root=ROOT, audience='public'):
-    if audience not in ('public', 'private'):
-        raise ValueError('Audience inconnue')
+def marketplace_document(root=ROOT):
     plugin_records, _ = read_plugins(root)
     settings = marketplace_settings(root)
     plugins = []
     for record in plugin_records:
-        if audience == 'public' and record['catalog']['visibility'] != 'public':
-            continue
         manifest = record['manifest']
         plugins.append({
             'name': manifest['name'],
@@ -358,8 +389,8 @@ def marketplace_document(root=ROOT, audience='public'):
     }
 
 
-def generate_marketplace(root=ROOT, audience='public'):
-    marketplace = marketplace_document(root, audience)
+def generate_marketplace(root=ROOT):
+    marketplace = marketplace_document(root)
     target = root / '.github' / 'plugin' / 'marketplace.json'
     if any(path.is_symlink() for path in (root / '.github', target.parent, target)):
         raise ValueError(f'Lien symbolique interdit dans le chemin du marketplace : {target}')
@@ -500,25 +531,22 @@ def read_reviews(root=ROOT, experts=()):
     return result
 
 
-def selected_entries(root=ROOT, audience='public'):
-    if audience not in ('public', 'private'):
-        raise ValueError('Audience inconnue')
+def selected_entries(root=ROOT):
     return [e for e in read_entries(root)
             if (e['kind'] == 'solutions' or e.get('plugin_id') or
-                (e['kind'] == 'applications' and e.get('agent_name') and e.get('agent_type') in AGENT_TYPES)) and
-            (audience == 'private' or e['visibility'] == 'public')]
+                (e['kind'] == 'applications' and e.get('agent_name') and e.get('agent_type') in AGENT_TYPES))]
 
 
 def public_record(entry):
-    return {k: v for k, v in entry.items() if not k.startswith('_')}
+    return {k: v for k, v in entry.items() if not k.startswith('_') and k != 'visibility'}
 
 
-def generate(root=ROOT, audience='public'):
-    data = [public_record(e) for e in selected_entries(root, audience)]
+def generate(root=ROOT):
+    data = [public_record(e) for e in selected_entries(root)]
     target = root / 'catalog' / 'catalog.json'
     target.parent.mkdir(exist_ok=True)
     target.write_text(json.dumps({'items': data}, ensure_ascii=False, indent=2), encoding='utf-8')
-    generate_marketplace(root, audience)
+    generate_marketplace(root)
     return target
 
 
@@ -535,17 +563,16 @@ def package(entry, output):
     return filename
 
 
-def build(root=ROOT, audience='public'):
+def build(root=ROOT):
     config = load_yaml(root / 'site.yaml')
     url = config.get('repository_url', '')
     if url and not re.fullmatch(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', url):
         raise ValueError('repository_url doit être une URL de dépôt GitHub HTTPS, sans token')
-    generate_marketplace(root, audience)
-    entries = selected_entries(root, audience)
+    generate_marketplace(root)
+    entries = selected_entries(root)
     marketplace_name = marketplace_settings(root)['name']
     plugin_records, _ = read_plugins(root)
-    visible_plugins = [record['manifest']['name'] for record in plugin_records
-                       if audience == 'private' or record['catalog']['visibility'] == 'public']
+    visible_plugins = [record['manifest']['name'] for record in plugin_records]
     dist = root / 'dist'
     if dist.exists():
         shutil.rmtree(dist)
@@ -575,9 +602,9 @@ def build(root=ROOT, audience='public'):
         records.append(record)
     payload = {'title': config.get('title', 'Agent Hub'), 'repository_url': url,
                'branch': config.get('branch', 'main'), 'experts': experts,
-               'status_labels': STATUS_LABELS, 'audience': audience,
+               'status_labels': STATUS_LABELS,
                'marketplace_name': marketplace_name, 'marketplace_plugins': visible_plugins,
-               'marketplace': marketplace_document(root, audience),
+               'marketplace': marketplace_document(root),
                'items': records}
     (data_dir / 'catalog.json').write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
     (dist / '.nojekyll').touch()
@@ -590,5 +617,4 @@ def build(root=ROOT, audience='public'):
 
 def arguments(description):
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument('--audience', choices=['public', 'private'], default='public')
     return parser.parse_args()

@@ -2,13 +2,13 @@
 
 Portail statique en français pour découvrir des **solutions partageables** et des **plugins GitHub Copilot CLI classés par typologie**. Les plugins de `plugins/` alimentent à la fois la vitrine et le marketplace officiel dans `.github/plugin/marketplace.json`.
 
-Les anciennes entrées `applications/` et `agents/` restent validées pour compatibilité. Une application n’apparaît que si son `agent_name` et sa typologie sont valides ; elle n’est pas ajoutée au Marketplace Copilot. Les anciens packages `agents/` ne sont pas affichés. Les publications publiques comprennent les solutions, plugins et applications typées marqués `visibility: public`.
+Les anciennes entrées `applications/` et `agents/` restent validées pour compatibilité. Une application n’apparaît que si son `agent_name` et sa typologie sont valides ; elle n’est pas ajoutée au Marketplace Copilot. Les anciens packages `agents/` ne sont pas affichés.
 
 ## Fonctionnalités
 
 - Basculer entre solutions et plugins. L’onglet Agents affiche d’abord les typologies — **Développement**, **Tests/QA**, **Architecture**, **Data** et **Sécurité** — puis les agents et plugins correspondants.
 - Proposer un dossier de structure libre ; Agent Hub conserve ses fichiers et prépare les composants Copilot CLI compatibles lorsqu’un seul dossier `.github/` est présent.
-- Générer le marketplace Copilot CLI depuis les plugins publiés et visibles pour l’audience choisie ; la CI vérifie que `.github/plugin/marketplace.json` est à jour.
+- Générer le marketplace Copilot CLI depuis les plugins publiés ; la CI vérifie que `.github/plugin/marketplace.json` est à jour.
 - Copier depuis une fiche les commandes Copilot CLI pour ajouter le marketplace, installer le plugin et le mettre à jour.
 - Rechercher dans les noms, descriptions, propriétaires, identifiants GitLab, technologies, README et contenus texte des fichiers.
 - Parcourir des cartes avec technologies, statut de revue et moyenne des notes lorsqu’elles existent ; afficher un message adapté quand le catalogue est vide ou qu’aucun résultat ne correspond.
@@ -56,7 +56,7 @@ python -m pip install -r requirements.txt
 python scripts/validate_catalog.py
 python -m unittest discover -s tests -v
 node tests/frontend.test.cjs
-python scripts/build_site.py --audience public
+python scripts/build_site.py
 python -m http.server 8000 --directory dist
 ```
 
@@ -120,7 +120,7 @@ plugins/review-tools/
             └── checklist.md
 ```
 
-`plugin.json` suit le manifeste Agent Plugins 1.0.0 utilisé par Copilot CLI. Le schéma standard est fermé ; les typologies et la visibilité propres à Agent Hub se trouvent séparément dans `agenthub.json` :
+`plugin.json` suit le manifeste Agent Plugins 1.0.0 utilisé par Copilot CLI. Le schéma standard est fermé ; les typologies propres à Agent Hub se trouvent séparément dans `agenthub.json` :
 
 ```json
 {
@@ -137,7 +137,6 @@ Pour associer un ou plusieurs profils `.agent.md` à leurs typologies :
 ```json
 {
   "status": "published",
-  "visibility": "public",
   "agents": [
     {
       "profile": "com.github.copilot/agents/reviewer.agent.md",
@@ -148,6 +147,29 @@ Pour associer un ou plusieurs profils `.agent.md` à leurs typologies :
 ```
 
 Un package sans profil peut utiliser `"agents": []` et définir une typologie au niveau du package, par exemple `"agent_type": "Tests/QA"`. Les valeurs reconnues sont `Développement`, `Tests/QA`, `Architecture`, `Data` et `Sécurité`. Il faut au moins un profil, un skill avec son `SKILL.md` ou un fichier dans `.github/`. Sans profil ni skill compatible, le package est disponible dans la vitrine et en ZIP, mais pas dans le marketplace Copilot CLI. Les hooks, scripts et configurations MCP conservés sous `.github/` ne sont pas automatiquement activés par le plugin ; `.github/workflows/` est interdit. `status: draft` exclut le package du marketplace et de la vitrine.
+
+### Gouvernance des plugins
+
+Chaque plugin peut déclarer dans `agenthub.json` une gouvernance commune à tous ses agents :
+
+```json
+"governance": {
+  "business_owner": "Équipe produit",
+  "technical_owner": "Équipe plateforme",
+  "criticality": "medium",
+  "review_due": "2027-12-31"
+}
+```
+
+Les responsables sont des noms d'équipes ou de personnes ; la criticité vaut `low`, `medium` ou `high`. La date indique l'échéance de la prochaine revue, au format `AAAA-MM-JJ`. Elle est considérée dépassée à partir du lendemain, selon la date locale de la machine exécutant le contrôle. Ne renseignez pas de responsables ou de dates fictifs.
+
+La validation rejette les champs inconnus ou les valeurs mal formées. La CI produit un rapport des champs manquants et des revues échues pour les plugins `published`. Pendant la migration, ces écarts ne bloquent pas la publication et les soumissions existantes restent compatibles. Pour imposer le contrôle après renseignement des données :
+
+```bash
+python scripts/audit_agent_governance.py --strict
+```
+
+Cette commande échoue si un plugin publié présente un écart ; remplacez la commande sans option dans `validate.yml` par cette variante une fois le catalogue régularisé. Les brouillons ne sont pas signalés dans le rapport. Les métadonnées sont déclaratives : elles ne prouvent ni qu'une revue a eu lieu ni qu'une personne a approuvé le plugin. Configurez les règles de protection de branche et les approbations GitHub séparément.
 
 Avant la pull request, lancer :
 
@@ -187,7 +209,6 @@ Les schémas YAML historiques sont définis dans `schemas/solution.schema.json`,
 | `id` | Identifiant en minuscules avec tirets, correspondant au slug du nom de dossier. |
 | `name`, `description`, `owner` | Informations affichées sur la fiche. |
 | `version` | Version courante au format MAJEUR.MINEUR.CORRECTIF. |
-| `visibility` | `public` ou `private`, choix explicite obligatoire. |
 | `status` | `draft` pour exclure un brouillon du catalogue, `published` pour valider et inclure l’entrée. Sans valeur, l’entrée est considérée publiée. |
 | `category` | Catégorie métier des solutions et applications. |
 | `agent_type` | Typologie des anciens formats YAML : `Développement`, `Tests/QA`, `Architecture`, `Data` ou `Sécurité`. Pour les plugins, la typologie est déclarée dans `agenthub.json`. |
@@ -211,7 +232,6 @@ agent_name: Assistant de modernisation
 description: Aide à analyser et faire évoluer le projet.
 owner: Équipe plateforme
 version: 1.0.0
-visibility: public
 category: Modernisation
 agent_type: Développement
 technologies:
@@ -231,7 +251,6 @@ name: Vérificateur de commandes
 description: Vérifie les cas de test associés aux commandes.
 owner: Équipe plateforme
 version: 1.0.0
-visibility: public
 agent_type: Tests/QA
 technologies:
   - Python
@@ -252,7 +271,7 @@ La validation JSON Schema du MVP est implémentée dans `validate_schema()` avec
 
 Le site fonctionne également sous un chemin de dépôt (`/agent-factory/`) : les assets et données utilisent des chemins relatifs.
 
-Le workflow `validate.yml` vérifie les changements lors des push et pull requests. `deploy-pages.yml` construit l’audience publique sur `main` ou à la demande, puis publie `dist/`. `publish-catalog.yml` est actuellement un placeholder manuel et n’effectue pas de publication.
+Le workflow `validate.yml` vérifie les changements lors des push et pull requests. `deploy-pages.yml` construit le catalogue sur `main` ou à la demande, puis publie `dist/`. `publish-catalog.yml` est actuellement un placeholder manuel et n’effectue pas de publication.
 
 ### Porte qualité des agents
 
@@ -268,36 +287,35 @@ python scripts/agent_quality_gate.py --entries plugins/mon-plugin
 
 Les seuils, listes d’autorisation et sévérités sont définis dans [`quality-gate.yaml`](quality-gate.yaml).
 
+Le même workflow exécute aussi Cisco Skill Scanner `2.3.4` sur les `SKILL.md` et les profils `*.agent.md`. Les skills sont scannés dans leur arborescence ; les profils d’agents sont soumis en mode lenient comme instructions Markdown. Les findings **HIGH** ou **CRITICAL** font échouer le check ; le rapport détaillé est ajouté au résumé de la PR. Le LLM judge de Cisco est désactivé : cette intégration n’envoie pas le contenu à un fournisseur externe. Le scanner est un contrôle best-effort, pas une certification de sécurité.
+
 ### Confidentialité
 
-Le workflow fourni construit **toujours l’audience publique**. Une entrée marquée `private` est exclue du JSON, des prévisualisations et des ZIP publiés. Toute entrée marquée `public` est publiée intégralement, README et ressources compris. La publication de ces données nécessite donc votre choix explicite dans les métadonnées.
+Le site inclut les entrées publiées, avec leurs README et ressources. Les anciens champs `visibility`, lorsqu’ils existent, sont ignorés et ne limitent plus la publication.
 
-Un dépôt GitHub privé ne rend pas automatiquement son site Pages privé. Pour une publication interne, configurer réellement les restrictions d’accès de l’hébergement. Les sites Pages privés nécessitent une organisation GitHub Enterprise Cloud et la configuration d’accès appropriée. La valeur `--audience private` **ne crée aucune authentification** ; elle inclut les contenus privés dans une construction locale, à ne déposer que sur un hébergement protégé.
-
-La propriété visibility ne protège pas les fichiers déjà commités dans un dépôt public. Conserver le dépôt privé pour les ressources internes.
+Un dépôt GitHub privé ne rend pas automatiquement son site Pages privé. Configurez les restrictions d’accès de l’hébergement si nécessaire et vérifiez les contenus avant publication.
 
 ## Fonctionnement des scripts
 
 ```bash
-# Valider toutes les entrées, même celles exclues de la publication publique
+# Valider les entrées
 python scripts/validate_catalog.py
 
 # Générer le catalogue léger et le manifeste Marketplace
-python scripts/generate_catalog.py --audience public
+python scripts/generate_catalog.py
 
 # Préparer les ZIP séparément, sous build/downloads/
-python scripts/package_content.py --audience public
+python scripts/package_content.py
 
 # Construire frontend + catalogue détaillé + ZIP sous dist/
-python scripts/build_site.py --audience public
+python scripts/build_site.py
 ```
 
-Les scripts acceptent `--audience public` ou `--audience private` (valeur par défaut : `public`). Le build lit directement les dossiers sources : inutile de lancer les deux commandes précédentes avant `build_site.py`. Un nouveau build recrée entièrement `dist/` pour supprimer les anciennes données, y compris celles d’une éventuelle construction privée précédente. Les scripts avec un nom historique en tirets (`generate-catalog.py`, `package-agent.py`, `validate-catalog.py`) sont des placeholders, pas les commandes actives.
+Le build lit directement les dossiers sources : inutile de lancer les deux commandes précédentes avant `build_site.py`. Un nouveau build recrée entièrement `dist/` pour supprimer les anciennes données. Les scripts avec un nom historique en tirets (`generate-catalog.py`, `package-agent.py`, `validate-catalog.py`) sont des placeholders, pas les commandes actives.
 
 ### Statuts et revue
 
 - `status: draft` exclut l’entrée du catalogue ; `status: published` permet son inclusion après validation.
-- `visibility: public` inclut les fichiers de l’entrée dans le site public. Une entrée `private` est exclue de l’audience publique.
 - `review_status: pending` signale une soumission en attente de revue. Les avis peuvent contenir `author`, `rating` (de 1 à 5), `comment`, `date` et, pour les experts autorisés, `verdict` (`validated` ou `needs_work`).
 - Les logins autorisés à rendre un verdict sont définis dans `experts` de `site.yaml`.
 - Les anciennes fiches `applications/` et packages `agents/` ne sont pas affichés dans l’onglet des plugins.
@@ -306,13 +324,13 @@ Le contrôle des champs des manifests est un sous-ensemble de JSON Schema implé
 
 ### Soumission depuis le site
 
-Pour proposer un agent, sélectionnez un dossier, puis renseignez le nom, la description, la typologie et la visibilité. Ses fichiers et leurs chemins relatifs sont conservés sous `source/` dans le package, même lorsqu’ils se trouvent à la racine ou dans des sous-dossiers. Les dossiers vides ne sont pas transmis par la sélection de fichiers du navigateur. Les fichiers `.github/workflows/` restent interdits, même dans un sous-dossier. Le README UTF-8 situé à la racine, ou unique dans le dossier sélectionné, est affiché sur la fiche ; sinon une notice est affichée et les README originaux restent dans le ZIP.
+Pour proposer un agent, sélectionnez un dossier, puis renseignez le nom, la description et la typologie. Ses fichiers et leurs chemins relatifs sont conservés sous `source/` dans le package, même lorsqu’ils se trouvent à la racine ou dans des sous-dossiers. Les dossiers vides ne sont pas transmis par la sélection de fichiers du navigateur. Les fichiers `.github/workflows/` restent interdits, même dans un sous-dossier. Le README UTF-8 situé à la racine, ou unique dans le dossier sélectionné, est affiché sur la fiche ; sinon une notice est affichée et les README originaux restent dans le ZIP.
 
 Lorsqu’un seul dossier `.github/` est présent dans l’arborescence, ses profils directement sous `agents/*.agent.md` sont copiés sous `com.github.copilot/agents/` et les dossiers de skills ayant un fichier `SKILL.md` sont copiés sous `skills/`. Les dossiers sans `SKILL.md` restent uniquement sous `source/`. Les références locales des composants adaptés doivent être vérifiées après copie. La CI exige pour chaque profil adapté un frontmatter YAML `name` et `description`, et un `SKILL.md` valide pour chaque skill. Si plusieurs dossiers `.github/` sont présents, aucune adaptation automatique n’est faite afin d’éviter les conflits.
 
 Les autres fichiers, notamment prompts, instructions, hooks et configurations MCP, restent sous `source/` pour récupération et installation manuelles via le ZIP ; ils ne sont pas activés automatiquement par le plugin. Sans composant adapté, le package n’est pas ajouté au marketplace et aucune commande Copilot CLI n’est affichée. Les scripts des skills peuvent être utilisés par un client après installation : tous les scripts, hooks et serveurs MCP nécessitent une revue renforcée. Agent Hub génère les manifests et un `CHANGELOG.md` initial, crée une branche `publication/<id>-…` contenant tous les fichiers en un seul commit, puis ouvre une pull request ; la CI ne voit donc jamais un package partiellement envoyé. La publication intervient après revue et fusion.
 
-Le formulaire demande un jeton GitHub fine-grained limité au dépôt, avec les permissions **Contents** et **Pull requests** en écriture. Le jeton est conservé dans le `localStorage` de ce navigateur et envoyé à l’API GitHub pour créer la branche et la pull request ; il n’est pas inclus dans le code source. Ne pas utiliser un jeton partagé ou trop permissif ; le supprimer du stockage après usage. Chaque fichier est limité à 200 Ko. « Privé » ne protège pas les fichiers si le dépôt GitHub est public. Les solutions et anciennes entrées d’application utilisent encore leur flux de pull request historique.
+Le formulaire demande un jeton GitHub fine-grained limité au dépôt, avec les permissions **Contents** et **Pull requests** en écriture. Le jeton est conservé dans le `localStorage` de ce navigateur et envoyé à l’API GitHub pour créer la branche et la pull request ; il n’est pas inclus dans le code source. Ne pas utiliser un jeton partagé ou trop permissif ; le supprimer du stockage après usage. Chaque fichier est limité à 200 Ko. Les solutions et anciennes entrées d’application utilisent encore leur flux de pull request historique.
 
 ## Ouvrir dans VS Code
 
