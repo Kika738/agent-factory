@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "test-agent-x",
+  "description": "TEST_agent_x",
+  "version": "1.0.0",
+  "author": {
+    "name": "Agent Hub"
+  }
+}
