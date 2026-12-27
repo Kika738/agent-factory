@@ -84,22 +84,26 @@ class SupervisionPRTests(unittest.TestCase):
         }
         with patch.dict(os.environ, {"CAPGEMINI_MODEL": "fake-model", "CAPGEMINI_API_KEY": "fake-key"}), \
              patch.object(agent_supervision.cisco_skill_scan, "scan_repository", return_value=(0, "ok")), \
-             patch.object(agent_supervision, "invoke_model", return_value=review) as model:
+             patch.object(agent_supervision, "invoke_model", side_effect=[
+                 agent_supervision.SupervisionError("Erreur API simulée"),
+                 review, review, review, review,
+             ]) as model:
             result = agent_supervision_pr.main([
                 "--root", str(self.root), "--base", self.base_sha, "--config", str(config_path),
                 "--report-dir", str(report_dir), "--summary", str(summary),
             ])
         self.assertEqual(result, 1)
-        self.assertEqual(model.call_count, 4)
+        self.assertEqual(model.call_count, 5)
         blocked = json.loads((report_dir / "package-0001.json").read_text(encoding="utf-8"))
         clean = json.loads((report_dir / "package-0002.json").read_text(encoding="utf-8"))
         self.assertEqual(blocked["statut"], "incomplet")
+        self.assertTrue(any(f["criterion"] == "secrets" for f in blocked["analyse_statique"]["agent_quality_gate"]))
         self.assertEqual(clean["statut"], "termine_revue_humaine_requise")
         summary_text = summary.read_text(encoding="utf-8")
         self.assertIn("Supervisions incomplètes : **1**", summary_text)
         self.assertIn("plugins/blocked", summary_text)
         self.assertIn("plugins/clean", summary_text)
-        self.assertIn("Envoi interrompu", summary_text)
+        self.assertIn("Erreur API simulée", summary_text)
         for label in ("Sécurité", "Conformité", "Qualité", "Orchestrateur"):
             self.assertIn(f"#### {label}", summary_text)
         for text in ("Examen fictif.", "high", "Description fictive", "Preuve fictive",

@@ -186,11 +186,6 @@ def supervise(
     })
     if cisco_code == 2:
         raise SupervisionError("Cisco Skill Scanner n'a pas pu être exécuté ; voir le rapport.")
-    if any(finding["criterion"] in ("secrets", "pii") for finding in findings):
-        raise SupervisionError(
-            "Envoi interrompu : l'analyse statique a signalé un secret, une donnée personnelle "
-            "ou une information interne. Examinez le rapport localement."
-        )
     context = {
         "package": relative,
         "fichiers": files,

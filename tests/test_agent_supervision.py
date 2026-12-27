@@ -59,14 +59,15 @@ class SupervisionTests(unittest.TestCase):
         self.assertIn("regles", orchestrator_context)
         self.assertNotIn("fichiers", report)
 
-    def test_stops_before_api_when_static_gate_flags_sensitive_data(self):
+    def test_continues_to_api_when_static_gate_flags_sensitive_data(self):
         (self.package / "example.txt").write_text("access_token=AbCdEfGhIjKlMnOp123456789", encoding="utf-8")
+        review = {"resume": "Examen avec alerte statique.", "constats": []}
         report = {"statut": "incomplet"}
         with patch.object(supervision.cisco_skill_scan, "scan_repository", return_value=(0, "ok")), \
-             patch.object(supervision, "invoke_model") as model:
-            with self.assertRaisesRegex(supervision.SupervisionError, "Envoi interrompu"):
-                supervision.supervise(self.root, "plugins/fixture", "model-test", "key-test", report)
-        model.assert_not_called()
+             patch.object(supervision, "invoke_model", return_value=review) as model:
+            supervision.supervise(self.root, "plugins/fixture", "model-test", "key-test", report)
+        self.assertEqual(model.call_count, 4)
+        self.assertEqual(report["statut"], "termine_revue_humaine_requise")
         self.assertTrue(any(f["criterion"] == "secrets" for f in report["analyse_statique"]["agent_quality_gate"]))
 
     def test_explicit_trusted_rules_override_package_checkout_rules(self):
@@ -77,13 +78,19 @@ class SupervisionTests(unittest.TestCase):
         config["secrets"]["internal_domains"] = []
         (self.root / "quality-gate.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
         (self.package / "README.md").write_text("Reference: api.example.invalid", encoding="utf-8")
+        report = {"statut": "incomplet"}
+        review = {"resume": "Règles de confiance appliquées.", "constats": []}
         with patch.object(supervision.cisco_skill_scan, "scan_repository", return_value=(0, "ok")), \
-             patch.object(supervision, "invoke_model") as model:
-            with self.assertRaisesRegex(supervision.SupervisionError, "Envoi interrompu"):
-                supervision.supervise(
-                    self.root, "plugins/fixture", "model-test", "key-test", {}, config_path=trusted
-                )
-        model.assert_not_called()
+             patch.object(supervision, "invoke_model", return_value=review) as model:
+            supervision.supervise(
+                self.root, "plugins/fixture", "model-test", "key-test", report, config_path=trusted
+            )
+        self.assertEqual(model.call_count, 4)
+        self.assertTrue(any(
+            f["criterion"] == "secrets" and "example.invalid" in f["message"]
+            for f in report["analyse_statique"]["agent_quality_gate"]
+        ))
+        self.assertEqual(model.call_args_list[0].args[4]["regles"]["secrets"]["internal_domains"], ["example.invalid"])
 
     def test_scanner_error_and_invalid_package_stop_before_api(self):
         report = {"statut": "incomplet"}
