@@ -18,6 +18,7 @@ Les anciennes entrées `applications/` et `agents/` restent validées pour compa
 - Ouvrir le dépôt à cloner dans VS Code, ou saisir un chemin local pour ouvrir le package et, s’il existe, son profil d’agent. Ces liens ouvrent des ressources ; ils n’exécutent pas l’agent.
 - Utiliser le guide intégré et basculer entre les thèmes clair et sombre ; le choix du thème est conservé dans le navigateur.
 - Soumettre un package depuis le formulaire web sans préparer de plugin ; la validation Python/CI vérifie les profils, skills et chemins avant fusion.
+- Préparer localement un brief de création et tester l’interface de discussion avec des exemples de questions sur la création, le catalogue et les audits. Le chatbot et ses recommandations ne sont pas encore connectés à une IA, au catalogue ou aux rapports d’audit ; aucun message n’est envoyé.
 - Les solutions et anciennes entrées d’application gardent leur flux de pull request historique ; les plugins ne sont visibles qu’après revue et fusion.
 
 Le site ne possède ni backend applicatif ni authentification utilisateur. GitHub héberge le code, les pull requests et, si activé, le site statique.

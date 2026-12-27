@@ -21,7 +21,7 @@
     <span class="topnote">Le savoir-faire des équipes, dans GitHub Copilot.</span>
     <div class="topbar-actions">
       <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Thème sombre" title="Basculer le thème clair ou sombre"><span class="theme-toggle-track" aria-hidden="true"></span><span>Thème sombre</span></button>
-      <button class="primary assistant-launch" id="assistant-button" type="button">Créer avec l’assistant</button>
+      <button class="primary assistant-launch" id="assistant-button" type="button">Ouvrir l’assistant</button>
       <button class="text-button" id="upload-button">Proposer un agent +</button>
       <button class="text-button" id="guide-button">Comment ça marche ↗</button>
     </div>
@@ -51,14 +51,54 @@
   <dialog id="assistant-dialog" class="assistant-dialog" aria-labelledby="assistant-title" aria-describedby="assistant-description">
     <div class="assistant-heading">
       <div>
-        <span class="eyebrow">ASSISTANT DE CRÉATION</span>
-        <h2 id="assistant-title">Transformez votre besoin en brief clair</h2>
-        <p id="assistant-description">Décrivez le travail que vous souhaitez confier à un agent ou un skill. Vous pourrez ensuite transmettre ce brief à l’assistant IA.</p>
+        <span class="eyebrow">ASSISTANT AGENT HUB</span>
+        <h2 id="assistant-title">Votre espace assistant</h2>
+        <p id="assistant-description">Préparez vos questions et votre brief pour créer, découvrir et améliorer vos agents et skills.</p>
       </div>
       <button class="close" id="close-assistant" type="button" aria-label="Fermer l’assistant">×</button>
     </div>
-    <p class="assistant-notice" role="note">La génération IA et la recherche dans la base de connaissances ne sont pas encore connectées. Cette étape prépare votre brief localement ; rien n’est envoyé ni enregistré. N’incluez pas de secrets ni de données sensibles.</p>
-    <div class="assistant-workspace">
+    <p class="assistant-notice" role="note">Prototype d’interface : aucune IA, recherche dans le catalogue ou analyse d’audit n’est connectée. Les messages restent dans cette page et ne sont pas envoyés. N’incluez pas de secrets ni de données sensibles.</p>
+    <nav class="assistant-modes" aria-label="Espace de l’assistant">
+      <button type="button" class="active" id="assistant-chat-mode" aria-pressed="true" aria-controls="assistant-chat">Discussion</button>
+      <button type="button" id="assistant-brief-mode" aria-pressed="false" aria-controls="assistant-workspace">Préparer un brief</button>
+    </nav>
+    <section id="assistant-chat" class="assistant-chat" aria-label="Discussion avec l’assistant">
+      <div class="assistant-conversation">
+        <div class="assistant-conversation-heading">
+          <div><span class="eyebrow">DISCUSSION</span><h3>Comment puis-je vous aider ?</h3></div>
+          <button type="button" class="text-button" id="assistant-chat-clear">Effacer la discussion</button>
+        </div>
+        <div id="assistant-messages" class="assistant-messages" role="log" aria-live="polite" aria-label="Messages de la discussion">
+          <div class="assistant-message assistant-message-info">
+            <strong>Assistant Agent Hub</strong>
+            <p>Choisissez une suggestion ou rédigez une question. Les réponses seront disponibles après connexion de l’API.</p>
+          </div>
+        </div>
+        <form id="assistant-chat-form" class="assistant-chat-form">
+          <label for="assistant-chat-input">Votre message</label>
+          <textarea id="assistant-chat-input" rows="3" maxlength="1600" required placeholder="Décrivez votre besoin ou posez votre question…"></textarea>
+          <div class="assistant-chat-actions">
+            <span>Prototype local · aucune réponse IA</span>
+            <button type="submit" class="primary">Ajouter à la discussion</button>
+          </div>
+        </form>
+      </div>
+      <aside class="assistant-suggestions" aria-labelledby="assistant-suggestions-title">
+        <span class="eyebrow">POUR COMMENCER</span>
+        <h3 id="assistant-suggestions-title">Idées de questions</h3>
+        <p>Ces exemples préparent votre message ; ils ne sont pas des recommandations personnalisées.</p>
+        <button type="button" class="assistant-suggestion" data-assistant-prompt="Aide-moi à définir le rôle, les limites et les outils d’un agent adapté à mon besoin.">
+          <strong>Créer un agent ou un skill</strong><span>Définir son rôle, ses outils et ses limites.</span>
+        </button>
+        <button type="button" class="assistant-suggestion" data-assistant-prompt="Quels agents ou skills du catalogue pourraient correspondre à mon besoin ?">
+          <strong>Explorer le catalogue</strong><span>Préparer une recherche de solutions existantes.</span>
+        </button>
+        <button type="button" class="assistant-suggestion" data-assistant-prompt="Aide-moi à comprendre les résultats de l’audit et à identifier les corrections à effectuer.">
+          <strong>Comprendre un audit</strong><span>Préparer des questions sur les constats et corrections.</span>
+        </button>
+      </aside>
+    </section>
+    <div class="assistant-workspace" id="assistant-workspace" hidden>
       <form id="assistant-form" class="assistant-form">
         <fieldset>
           <legend>Que souhaitez-vous créer ?</legend>
