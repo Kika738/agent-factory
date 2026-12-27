@@ -19,6 +19,7 @@ Les anciennes entrées `applications/` et `agents/` restent validées pour compa
 - Utiliser le guide intégré et basculer entre les thèmes clair et sombre ; le choix du thème est conservé dans le navigateur.
 - Soumettre un package depuis le formulaire web sans préparer de plugin ; la validation Python/CI vérifie les profils, skills et chemins avant fusion.
 - Préparer localement un brief de création et tester l’interface de discussion avec des exemples de questions sur la création, le catalogue et les audits. Le chatbot et ses recommandations ne sont pas encore connectés à une IA, au catalogue ou aux rapports d’audit ; aucun message n’est envoyé.
+- L’interface indique Capgemini Generative Engine comme API envisagée, sans connexion ni clé configurée. L’intégration nécessitera la spécification de l’API et un backend pour protéger les identifiants.
 - Les solutions et anciennes entrées d’application gardent leur flux de pull request historique ; les plugins ne sont visibles qu’après revue et fusion.
 
 Le site ne possède ni backend applicatif ni authentification utilisateur. GitHub héberge le code, les pull requests et, si activé, le site statique.
@@ -289,6 +290,38 @@ python scripts/agent_quality_gate.py --entries plugins/mon-plugin
 Les seuils, listes d’autorisation et sévérités sont définis dans [`quality-gate.yaml`](quality-gate.yaml).
 
 Le même workflow exécute aussi Cisco Skill Scanner `2.3.4` sur les `SKILL.md` et les profils `*.agent.md`, même si la première analyse signale des erreurs. Les skills sont scannés dans leur arborescence ; les profils d’agents sont soumis en mode lenient comme instructions Markdown. Les findings **HIGH** ou **CRITICAL** sont signalés dans le rapport ajouté au résumé de la PR, mais ne bloquent pas la fusion en mode informatif. Le LLM judge de Cisco est désactivé : cette intégration n’envoie pas le contenu à un fournisseur externe. Le scanner est un contrôle best-effort, pas une certification de sécurité.
+
+### Supervision agentique locale
+
+`scripts/agent_supervision.py` exécute les deux analyses statiques sur un package présent localement, puis transmet leurs résultats, les fichiers texte UTF-8 du package et `quality-gate.yaml` à trois agents IA (sécurité, conformité et qualité). Un quatrième appel consolide leurs réponses. Le rapport JSON conserve séparément les constats statiques et les analyses IA ; il reste informatif et nécessite une revue humaine. Le superviseur ne modifie ni ne masque les constats statiques et ne fusionne aucune PR.
+
+La commande utilise l’API OpenAI-compatible Capgemini avec une authentification Bearer supposée. Il faut Python 3.11 ou supérieur, les dépendances de `requirements.txt` et Cisco Skill Scanner `2.3.4` installé séparément. Configurer `CAPGEMINI_MODEL` et `CAPGEMINI_API_KEY` dans l’environnement local, sans placer la clé dans le dépôt. Par exemple, sous PowerShell :
+
+```powershell
+python -m pip install cisco-ai-skill-scanner==2.3.4
+$env:CAPGEMINI_MODEL = "IDENTIFIANT_DU_MODELE"
+$cle = Read-Host "Clé API" -AsSecureString
+$env:CAPGEMINI_API_KEY = [System.Net.NetworkCredential]::new("", $cle).Password
+python scripts\agent_supervision.py --entry plugins\mon-plugin --report build\supervision.json --autoriser-envoi
+```
+
+Le rapport doit être un nouveau fichier situé hors du package ; un échec produit un rapport `incomplet` et un code de sortie non nul. Il peut contenir des informations sensibles : ne pas le publier sans revue. Un code Cisco `1` est conservé comme « constats ou erreur à vérifier », car le wrapper ne distingue pas ces deux cas. Les fichiers binaires ou non UTF-8 sont signalés comme non analysés par les agents IA ; le contenu texte au-delà de 100 Ko interrompt le traitement.
+
+**Confidentialité :** `--autoriser-envoi` confirme l’envoi externe du contenu et des règles à l’API, après vérification de leur autorisation. La commande interrompt l’envoi si Agent Quality Gate détecte un secret, une donnée personnelle ou un domaine/IP interne, mais cette détection n’est pas exhaustive. Tester d’abord avec des données fictives. Les règles de conformité disponibles se limitent à `quality-gate.yaml` ; aucune base documentaire n’est connectée. Cette commande ne met pas en place de backend web et n’est pas connectée à l’interface.
+
+### Supervision agentique dans GitHub Actions
+
+Le workflow `.github/workflows/agent-supervision.yml` est prévu pour les PR modifiant les dossiers de contenu. Après approbation de l’environnement GitHub, il analyse chaque package ajouté ou modifié avec les règles, les scripts et les messages système de la branche cible. Le contenu de la PR est traité comme donnée, sans exécuter ses scripts. Les SHA de la base et de la contribution sont vérifiés après approbation : s’ils ont changé, il faut un nouvel événement de PR avant de relancer.
+
+**Configuration obligatoire avant de déposer une clé :**
+
+1. Dans **Settings → Environments**, créer `agent-supervision` et configurer des **required reviewers** pour exiger une approbation avant le démarrage du job. Limiter les branches autorisées à la branche cible de confiance.
+2. Vérifier que le plan GitHub et la visibilité du dépôt permettent effectivement cette protection. Si les approbations ne sont pas disponibles, ne pas configurer le secret : le YAML seul ne garantit pas une approbation.
+3. Ajouter le secret `CAPGEMINI_API_KEY` **dans cet environnement uniquement**, et la variable d’environnement GitHub `CAPGEMINI_MODEL`. Ne pas ajouter la clé au code ni aux secrets généraux du dépôt.
+4. Protéger la branche cible et exiger une revue des propriétaires de code pour les workflows, scripts et règles de supervision. Les entrées `CODEOWNERS` ne suffisent pas sans règle de protection GitHub.
+5. Avant chaque approbation, examiner les fichiers et confirmer qu’ils peuvent être transmis à l’API Capgemini. Les détecteurs sont incomplets et les contenus peuvent contenir des instructions malveillantes.
+
+Le job reste **non bloquant** en mode test ; les erreurs sont visibles dans ses étapes et son résumé. Pour chaque package, le résumé affiche les synthèses et constats des agents, avec leurs preuves et recommandations ; le JSON complet, analyses statiques comprises, est dépliable séparément. Si le résumé dépasse la limite GitHub de 1 Mio par étape, il indique explicitement les omissions : consulter alors l’artefact JSON. Les rapports JSON sont également publiés comme artefact GitHub pendant sept jours. Le résumé et l’artefact peuvent contenir des données sensibles : vérifier les accès du dépôt et ne pas utiliser de données confidentielles dans un dépôt public. L’approbation n’est pas une certification de sécurité. Le workflow `pull_request_target` et les scripts sont chargés depuis la branche cible : la PR qui les introduit ne les exécutera qu’après leur fusion et lors d’un nouvel événement ou d’une nouvelle PR.
 
 ### Confidentialité
 

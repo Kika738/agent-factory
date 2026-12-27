@@ -1,3 +1,4 @@
+import os
 import sys
 import tempfile
 import unittest
@@ -8,7 +9,7 @@ from subprocess import CompletedProcess
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from cisco_skill_scan import changed_packages, discover_targets, scan_repository, stage_targets
+from cisco_skill_scan import _run_scan, changed_packages, discover_targets, scan_repository, stage_targets
 
 
 class CiscoSkillScanTests(unittest.TestCase):
@@ -98,6 +99,29 @@ class CiscoSkillScanTests(unittest.TestCase):
         self.assertIn("No high findings", report)
         self.assertIn("plugins/changed/agents/reviewer.agent.md", report)
         self.assertNotIn("plugins/unchanged/agents/old.agent.md", report)
+
+    def test_scans_only_explicitly_selected_package(self):
+        for package in ("selected", "other"):
+            skill = self.root / "plugins" / package / "skills" / "review" / "SKILL.md"
+            skill.parent.mkdir(parents=True, exist_ok=True)
+            skill.write_text("test", encoding="utf-8")
+        staged = []
+        def capture_scan(scanner, target_root, lenient, root):
+            staged.extend(path.relative_to(target_root).as_posix() for path in target_root.rglob("SKILL.md"))
+            return CompletedProcess(args=[], returncode=0, stdout="scan complete", stderr="")
+        with patch("cisco_skill_scan._run_scan", side_effect=capture_scan) as run_scan:
+            code, _ = scan_repository(self.root, package_roots=("plugins/selected",))
+        self.assertEqual(code, 0)
+        self.assertEqual(run_scan.call_count, 1)
+        self.assertEqual(staged, ["plugins/selected/skills/review/SKILL.md"])
+
+    def test_cisco_subprocess_does_not_inherit_model_api_key(self):
+        with patch.dict(os.environ, {"CAPGEMINI_API_KEY": "test-key"}), \
+             patch("cisco_skill_scan.subprocess.run", return_value=CompletedProcess(
+                 args=[], returncode=0, stdout="", stderr=""
+             )) as run:
+            _run_scan("scanner", self.root, False, self.root)
+        self.assertNotIn("CAPGEMINI_API_KEY", run.call_args.kwargs["env"])
 
 
 if __name__ == "__main__":

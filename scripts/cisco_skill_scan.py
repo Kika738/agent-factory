@@ -140,6 +140,7 @@ def _run_scan(scanner: str, target_root: Path, lenient: bool, root: Path) -> sub
         command.append("--lenient")
     environment = os.environ.copy()
     environment["NO_COLOR"] = "1"
+    environment.pop("CAPGEMINI_API_KEY", None)
     return subprocess.run(
         command,
         cwd=root,
@@ -156,6 +157,7 @@ def scan_repository(
     root: Path,
     scanner: str = "skill-scanner",
     base: str | None = None,
+    package_roots: tuple[str, ...] | None = None,
 ) -> tuple[int, str]:
     root = root.resolve()
     report = [
@@ -169,7 +171,10 @@ def scan_repository(
     try:
         if not root.is_dir():
             raise ValueError(f"Racine de dépôt introuvable : {root}")
-        package_roots = changed_packages(root, base) if base else None
+        if base and package_roots is not None:
+            raise ValueError("Choisir une base Git ou des packages explicites, pas les deux.")
+        if base:
+            package_roots = changed_packages(root, base)
         with tempfile.TemporaryDirectory(prefix="agent-hub-cisco-scan-") as temporary:
             staging_root = Path(temporary)
             skills_root, agents_root, agent_mapping = stage_targets(root, staging_root, package_roots)

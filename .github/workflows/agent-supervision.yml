@@ -1,0 +1,83 @@
+name: Supervision agentique
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "agents/**"
+      - "applications/**"
+      - "plugins/**"
+      - "solutions/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-supervision-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  supervision:
+    name: Supervision agentique (test)
+    runs-on: ubuntu-latest
+    environment: agent-supervision
+    continue-on-error: true
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Charger les scripts de confiance de la branche cible
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - name: Charger la contribution comme données
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number }}/merge
+          path: submission
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Vérifier les commits approuvés
+        run: |
+          test "$(git -C "$GITHUB_WORKSPACE/submission" rev-parse 'HEAD^1')" = "$BASE_SHA"
+          test "$(git -C "$GITHUB_WORKSPACE/submission" rev-parse 'HEAD^2')" = "$HEAD_SHA"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer les dépendances de confiance
+        run: |
+          python -I -m pip install -r "$GITHUB_WORKSPACE/trusted/requirements.txt"
+          python -I -m pip install cisco-ai-skill-scanner==2.3.4
+      - name: Analyser les packages modifiés
+        id: supervise
+        continue-on-error: true
+        env:
+          CAPGEMINI_API_KEY: ${{ secrets.CAPGEMINI_API_KEY }}
+          CAPGEMINI_MODEL: ${{ vars.CAPGEMINI_MODEL }}
+        run: |
+          marker="$(python -I -c 'import secrets; print(secrets.token_hex(16))')"
+          echo "::stop-commands::$marker"
+          set +e
+          python -I "$GITHUB_WORKSPACE/trusted/scripts/agent_supervision_pr.py" \
+            --root "$GITHUB_WORKSPACE/submission" \
+            --base "$BASE_SHA" \
+            --config "$GITHUB_WORKSPACE/trusted/quality-gate.yaml" \
+            --report-dir "$RUNNER_TEMP/agent-supervision-reports" \
+            --summary "$GITHUB_STEP_SUMMARY"
+          result=$?
+          set -e
+          echo "::$marker::"
+          exit "$result"
+      - name: Conserver les rapports complets
+        if: always() && (steps.supervise.outcome == 'success' || steps.supervise.outcome == 'failure')
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-supervision-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-supervision-reports/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Signaler une supervision incomplète
+        if: steps.supervise.outcome == 'failure'
+        run: exit 1

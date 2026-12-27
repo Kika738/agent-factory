@@ -1,6 +1,9 @@
 /.github/workflows/ @Kika738
 /.github/CODEOWNERS @Kika738
 /scripts/agent_quality_gate.py @Kika738
+/scripts/cisco_skill_scan.py @Kika738
+/scripts/agent_supervision.py @Kika738
+/scripts/agent_supervision_pr.py @Kika738
 /quality-gate.yaml @Kika738
 /requirements.txt @Kika738
 /plugins/ @Kika738
