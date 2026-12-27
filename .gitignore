@@ -5,3 +5,6 @@ venv/
 .pytest_cache/
 dist/
 build/
+plugins/
+/agents/
+/solutions/

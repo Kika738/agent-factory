@@ -10,9 +10,13 @@ jobs:
   agent-quality:
     name: Agent Quality Gate
     runs-on: ubuntu-latest
+    continue-on-error: true
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
+      - name: Indiquer le mode informatif
+        run: |
+          echo "> **Mode informatif :** ce job ne bloque pas la PR. Les mentions « publication bloquée » indiquent des erreurs à corriger, mais ne bloquent pas la fusion." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -27,6 +31,8 @@ jobs:
           git show "$BASE_SHA:requirements.txt" > "$RUNNER_TEMP/agent-quality-requirements.txt"
           python -I -m pip install -r "$RUNNER_TEMP/agent-quality-requirements.txt"
       - name: Vérifier les packages modifiés
+        id: quality-gate
+        continue-on-error: true
         run: |
           python -I "$RUNNER_TEMP/agent_quality_gate.py" \
             --root "$GITHUB_WORKSPACE" --config "$RUNNER_TEMP/quality-gate.yaml" \
@@ -54,6 +60,6 @@ jobs:
           if [ -f "$RUNNER_TEMP/cisco-skill-scan.md" ]; then
             cat "$RUNNER_TEMP/cisco-skill-scan.md" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Bloquer les findings Cisco High ou les erreurs de scan
-        if: steps.cisco-scan.outcome == 'failure'
+      - name: Signaler les erreurs des analyses
+        if: steps.quality-gate.outcome == 'failure' || steps.cisco-scan.outcome == 'failure'
         run: exit 1

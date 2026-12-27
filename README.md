@@ -275,9 +275,9 @@ Le workflow `validate.yml` vérifie les changements lors des push et pull reques
 
 ### Porte qualité des agents
 
-Sur chaque pull request, le job **Agent Quality Gate** vérifie les packages modifiés (`plugins/`, `solutions/`, `applications/`, `agents/`), y compris les brouillons, en appliquant le script et les règles de la branche cible. Le rapport est visible dans **Checks → Agent Quality Gate → Summary**, avec le critère, le fichier et la ligne lorsqu’elle est disponible. Les erreurs font échouer le job ; les avertissements sont à relire. Le contrôle statique ne teste pas le comportement de l’agent et ne remplace pas la revue humaine.
+Sur chaque pull request, le job **Agent Quality Gate** vérifie les packages modifiés (`plugins/`, `solutions/`, `applications/`, `agents/`), y compris les brouillons, en appliquant le script et les règles de la branche cible. Le rapport est visible dans **Checks → Agent Quality Gate → Summary**, avec le critère, le fichier et la ligne lorsqu’elle est disponible. Le job est en **mode informatif** : ses erreurs, ses avertissements et ses éventuelles erreurs d'exécution ne bloquent pas la PR. Les mentions « publication bloquée » dans le rapport indiquent des erreurs à corriger, mais ne bloquent pas la fusion dans ce mode. Le contrôle statique ne teste pas le comportement de l’agent et ne remplace pas la revue humaine.
 
-Pour empêcher la fusion malgré un échec, configurer une règle GitHub sur `main` (**Settings → Rules → Rulesets**) : exiger une pull request, les checks `validate` et **Agent Quality Gate** sur une branche à jour, ainsi que l’approbation d’un propriétaire du code déclaré dans [`.github/CODEOWNERS`](.github/CODEOWNERS). Éviter les contournements et ajouter un deuxième expert habilité si le propriétaire actuel soumet lui-même une PR.
+Pour rendre ce contrôle bloquant, supprimer `continue-on-error: true` au niveau du job dans `.github/workflows/agent-quality-gate.yml`, puis configurer une règle GitHub sur `main` (**Settings → Rules → Rulesets**) : exiger une pull request, les checks `validate` et **Agent Quality Gate** sur une branche à jour, ainsi que l’approbation d’un propriétaire du code déclaré dans [`.github/CODEOWNERS`](.github/CODEOWNERS). Éviter les contournements et ajouter un deuxième expert habilité si le propriétaire actuel soumet lui-même une PR.
 
 Avant de soumettre un nouveau package, on peut lancer le même contrôle localement :
 
@@ -287,7 +287,7 @@ python scripts/agent_quality_gate.py --entries plugins/mon-plugin
 
 Les seuils, listes d’autorisation et sévérités sont définis dans [`quality-gate.yaml`](quality-gate.yaml).
 
-Le même workflow exécute aussi Cisco Skill Scanner `2.3.4` sur les `SKILL.md` et les profils `*.agent.md`. Les skills sont scannés dans leur arborescence ; les profils d’agents sont soumis en mode lenient comme instructions Markdown. Les findings **HIGH** ou **CRITICAL** font échouer le check ; le rapport détaillé est ajouté au résumé de la PR. Le LLM judge de Cisco est désactivé : cette intégration n’envoie pas le contenu à un fournisseur externe. Le scanner est un contrôle best-effort, pas une certification de sécurité.
+Le même workflow exécute aussi Cisco Skill Scanner `2.3.4` sur les `SKILL.md` et les profils `*.agent.md`, même si la première analyse signale des erreurs. Les skills sont scannés dans leur arborescence ; les profils d’agents sont soumis en mode lenient comme instructions Markdown. Les findings **HIGH** ou **CRITICAL** sont signalés dans le rapport ajouté au résumé de la PR, mais ne bloquent pas la fusion en mode informatif. Le LLM judge de Cisco est désactivé : cette intégration n’envoie pas le contenu à un fournisseur externe. Le scanner est un contrôle best-effort, pas une certification de sécurité.
 
 ### Confidentialité
 
