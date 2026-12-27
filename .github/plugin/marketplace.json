@@ -27,6 +27,15 @@
       }
     },
     {
+      "name": "ssssssssssss",
+      "description": "s",
+      "version": "1.0.0",
+      "source": "./plugins/ssssssssssss",
+      "author": {
+        "name": "Agent Hub"
+      }
+    },
+    {
       "name": "test-agent",
       "description": "c'est un test",
       "version": "1.0.0",

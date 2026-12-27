@@ -1,0 +1,101 @@
+package com.orange.gatape.client.security;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.*;
+import org.springframework.stereotype.Service;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestTemplate;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+
+/**
+ * Service Clean Code, Thread-Safe & Multi-API pour la gestion des jetons OAuth2 Okapi v2 M2M
+ * à travers la passerelle Gat'Ape v2 NNC.
+ */
+@Service
+public class OkapiTokenService {
+
+    @Value("${gatape.okapi.token-url:https://okapi-v2.private.gatape.api.intraorange/v2/token}")
+    private String defaultTokenUrl;
+
+    private final RestTemplate restTemplate = new RestTemplate();
+    private final ConcurrentHashMap<String, TokenCacheEntry> tokenCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ReentrantLock> lockMap = new ConcurrentHashMap<>();
+
+    private static class TokenCacheEntry {
+        final String accessToken;
+        final Instant expiryTime;
+
+        TokenCacheEntry(String accessToken, Instant expiryTime) {
+            this.accessToken = accessToken;
+            this.expiryTime = expiryTime;
+        }
+
+        boolean isValid() {
+            // Valide si expire dans plus de 60 secondes
+            return Instant.now().isBefore(expiryTime.minusSeconds(60));
+        }
+    }
+
+    /**
+     * Récupère un token valide pour un client_id, client_secret et scope donnés.
+     */
+    public String getAccessToken(String clientId, String clientSecret, String scope) {
+        return getAccessToken(defaultTokenUrl, clientId, clientSecret, scope);
+    }
+
+    /**
+     * Surcharge permettant de cibler une URL Okapi spécifique.
+     */
+    public String getAccessToken(String tokenUrl, String clientId, String clientSecret, String scope) {
+        String cacheKey = clientId + ":" + (scope != null ? scope : "default");
+
+        TokenCacheEntry existing = tokenCache.get(cacheKey);
+        if (existing != null && existing.isValid()) {
+            return existing.accessToken;
+        }
+
+        ReentrantLock lock = lockMap.computeIfAbsent(cacheKey, k -> new ReentrantLock());
+        lock.lock();
+        try {
+            existing = tokenCache.get(cacheKey);
+            if (existing != null && existing.isValid()) {
+                return existing.accessToken;
+            }
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+            headers.set("Accept", "application/json;charset=utf-8");
+
+            MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
+            body.add("grant_type", "client_credentials");
+            body.add("client_id", clientId);
+            body.add("client_secret", clientSecret);
+            if (scope != null && !scope.trim().isEmpty()) {
+                body.add("scope", scope);
+            }
+
+            HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(body, headers);
+            ResponseEntity<Map> response = restTemplate.postForEntity(tokenUrl, request, Map.class);
+
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                Map<String, Object> map = response.getBody();
+                String accessToken = (String) map.get("access_token");
+                Integer expiresIn = (Integer) map.get("expires_in");
+                Instant expiryInstant = Instant.now().plusSeconds(expiresIn != null ? expiresIn : 1800);
+
+                TokenCacheEntry newEntry = new TokenCacheEntry(accessToken, expiryInstant);
+                tokenCache.put(cacheKey, newEntry);
+                return accessToken;
+            } else {
+                throw new IllegalStateException("Échec de la récupération du jeton Okapi v2: Status " + response.getStatusCode());
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+}
