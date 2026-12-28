@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict
@@ -147,13 +148,22 @@ def invoke_model(model: str, api_key: str, role: str, instruction: str, context:
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         method="POST",
     )
-    try:
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=120) as response:
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
-    except urllib.error.HTTPError as error:
-        raise SupervisionError(f"API indisponible pour l'agent {role} : HTTP {error.code}.") from error
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
-        raise SupervisionError(f"Impossible de contacter l'API pour l'agent {role}.") from error
+    raw = None
+    for attempt in range(4):
+        try:
+            with urllib.request.build_opener(NoRedirect()).open(request, timeout=120) as response:
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+            break
+        except urllib.error.HTTPError as error:
+            if error.code in (429, 503) and attempt < 3:
+                retry_after = error.headers.get("Retry-After") if error.headers else None
+                delay = int(retry_after) if retry_after and retry_after.isdigit() else 5 * (attempt + 1)
+                time.sleep(min(max(delay, 1), 60))
+                continue
+            raise SupervisionError(f"API indisponible pour l'agent {role} : HTTP {error.code}.") from error
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            raise SupervisionError(f"Impossible de contacter l'API pour l'agent {role}.") from error
+    assert raw is not None
     if len(raw) > MAX_RESPONSE_BYTES:
         raise SupervisionError(f"Réponse trop volumineuse de l'agent {role}.")
     try:

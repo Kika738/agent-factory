@@ -143,6 +143,17 @@ class SupervisionTests(unittest.TestCase):
         self.assertIn("HTTP 401", str(raised.exception))
         self.assertNotIn("fake-key", str(raised.exception))
 
+    def test_api_retries_on_http_429_before_succeeding(self):
+        review = {"resume": "Réponse après attente.", "constats": []}
+        response = {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(review)}}]}
+        rate_limit = urllib.error.HTTPError(supervision.API_URL, 429, "Too Many Requests", {"Retry-After": "2"}, None)
+        with patch("agent_supervision.urllib.request.build_opener") as build, \
+             patch("agent_supervision.time.sleep") as sleep:
+            build.return_value.open.side_effect = [rate_limit, io.BytesIO(json.dumps(response).encode())]
+            actual = supervision.invoke_model("fake-model", "fake-key", "orchestrateur", "Review", {})
+        self.assertEqual(actual, review)
+        sleep.assert_called_once_with(2)
+
     def test_cli_writes_completed_report(self):
         target = self.root / "report.json"
         review = {"resume": "Avis fictif.", "constats": []}
