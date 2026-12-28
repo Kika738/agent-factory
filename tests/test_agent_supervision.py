@@ -125,6 +125,10 @@ class SupervisionTests(unittest.TestCase):
             payload = json.loads(request.data)
             self.assertEqual(payload["model"], "fake-model")
             self.assertNotIn("fake-key", request.data.decode())
+            fenced = f"```json\n{json.dumps(review)}\n```"
+            response["choices"][0]["message"]["content"] = fenced
+            build.return_value.open.return_value = io.BytesIO(json.dumps(response).encode())
+            self.assertEqual(supervision.invoke_model("fake-model", "fake-key", "securite", "Review", {}), review)
             response["choices"][0]["message"]["content"] = '{"resume":"x","constats":[{}]}'
             build.return_value.open.return_value = io.BytesIO(json.dumps(response).encode())
             with self.assertRaisesRegex(supervision.SupervisionError, "sévérité"):

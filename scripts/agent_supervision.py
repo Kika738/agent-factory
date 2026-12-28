@@ -23,7 +23,7 @@ ROLES = {
     "qualite": "Examine la clarté du rôle, du périmètre, des limites et des instructions.",
 }
 SCHEMA_INSTRUCTION = (
-    '  uniquement en JSON : {"resume":"...", "constats":['
+    'Réponds uniquement en JSON brut (sans balises Markdown ```) : {"resume":"...", "constats":['
     '{"severite":"critical|high|medium|low|info", "description":"...", '
     '"preuve":"chemin et passage ou limite de vérification", "recommandation":"..."}]}. '
     "Ne prétends pas avoir vérifié un élément absent. Ne fournis pas de verdict d'approbation."
@@ -114,6 +114,25 @@ def validate_review(value: object, role: str) -> dict:
     return value
 
 
+def parse_json_content(content: str) -> object:
+    text = content.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if len(lines) >= 3 and lines[-1].strip() == "```":
+            text = "\n".join(lines[1:-1]).strip()
+    try:
+        return json.loads(text)
+    except ValueError:
+        start = text.find("{")
+        if start == -1:
+            raise
+        obj, end = json.JSONDecoder().raw_decode(text, start)
+        trailing = text[end:].strip()
+        if trailing and trailing != "```":
+            raise ValueError("Contenu inattendu après le JSON.")
+        return obj
+
+
 def invoke_model(model: str, api_key: str, role: str, instruction: str, context: dict) -> dict:
     payload = {
         "model": model,
@@ -143,7 +162,7 @@ def invoke_model(model: str, api_key: str, role: str, instruction: str, context:
         if choice.get("finish_reason") == "length":
             raise SupervisionError(f"Réponse tronquée de l'agent {role}.")
         content = choice["message"]["content"]
-        result = json.loads(content)
+        result = parse_json_content(content)
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
         raise SupervisionError(f"Réponse API ou JSON invalide pour l'agent {role}.") from error
     return validate_review(result, role)
