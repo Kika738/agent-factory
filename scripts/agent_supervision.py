@@ -157,7 +157,7 @@ def invoke_model(model: str, api_key: str, role: str, instruction: str, context:
         except urllib.error.HTTPError as error:
             if error.code in (429, 503) and attempt < 3:
                 retry_after = error.headers.get("Retry-After") if error.headers else None
-                delay = int(retry_after) if retry_after and retry_after.isdigit() else 5 * (attempt + 1)
+                delay = int(retry_after) if retry_after and retry_after.isdigit() else 15 * (attempt + 1)
                 time.sleep(min(max(delay, 1), 60))
                 continue
             raise SupervisionError(f"API indisponible pour l'agent {role} : HTTP {error.code}.") from error

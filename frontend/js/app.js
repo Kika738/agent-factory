@@ -84,9 +84,9 @@ function updateAgentTypeField() {
   });
   $('#plugin-agent-fields').hidden = !isPlugin;
   $('#pub-plugin-agent-type').required = isPlugin;
-  $('#pub-agent-folder').required = isPlugin;
-  $('#pub-plugin-name').required = isPlugin;
-  $('#pub-plugin-description').required = isPlugin;
+  $('#pub-agent-folder').required = false;
+  $('#pub-plugin-name').required = false;
+  $('#pub-plugin-description').required = false;
   $('#pub-files-label').hidden = isPlugin;
   $('#pub-files').hidden = isPlugin;
   $('#pub-files').required = !isPlugin;
@@ -96,6 +96,12 @@ function updateAgentTypeField() {
   $('#pub-gitlab').hidden = kind !== 'applications';
 }
 $('#pub-kind').addEventListener('change', updateAgentTypeField);
+$('#pub-agent-folder').addEventListener('change', () => {
+  if ($('#pub-agent-folder').files.length) $('#pub-agent-file').value = '';
+});
+$('#pub-agent-file').addEventListener('change', () => {
+  if ($('#pub-agent-file').files.length) $('#pub-agent-folder').value = '';
+});
 updateAgentTypeField();
 function render() {
   if (!state.data) return;
@@ -356,21 +362,59 @@ async function buildSubmission() {
   const value = id => $(id).value.trim();
   const kind = $('#pub-kind').value;
   if (kind === 'plugins') {
-    const selected = [...$('#pub-agent-folder').files];
-    if (!selected.length) return 'Choisissez un dossier contenant au moins un fichier.';
-    if (selected.some(file => file.size > 200 * 1024)) return 'Chaque fichier doit faire au plus 200 Ko.';
-    const uploaded = await Promise.all(selected.map(file =>
-      readFile(file, AgentCatalog.normalizeAgentFolderPath(file.webkitRelativePath))));
+    const selectedFolder = [...$('#pub-agent-folder').files];
+    const selectedFile = $('#pub-agent-file').files[0];
+    if (!selectedFolder.length && !selectedFile) {
+      return 'Choisissez un dossier ou un fichier .md.';
+    }
+    if (selectedFolder.length && selectedFile) {
+      return 'Choisissez soit un dossier, soit un fichier .md seul.';
+    }
     let generated;
-    try {
-      generated = AgentCatalog.createAgentFolderPlugin({
-        files: uploaded,
-        name: value('#pub-plugin-name'),
-        description: value('#pub-plugin-description'),
-        agentType: value('#pub-plugin-agent-type'),
-        author: state.data.marketplace?.owner?.name || 'Agent Hub',
-      });
-    } catch (error) { return error.message; }
+    if (selectedFile) {
+      if (selectedFile.size > 200 * 1024) return 'Le fichier doit faire au plus 200 Ko.';
+      const uploadedFile = await readFile(selectedFile, selectedFile.name);
+      if (uploadedFile.content === null) {
+        return 'Le fichier .md doit être un fichier texte UTF-8 valide.';
+      }
+      try {
+        if (selectedFile.name.toLocaleLowerCase('en').endsWith('.agent.md')) {
+          const created = AgentCatalog.createAgentPlugin({
+            fileName: selectedFile.name,
+            content: uploadedFile.content,
+            agentType: value('#pub-plugin-agent-type'),
+            author: state.data.marketplace?.owner?.name || 'Agent Hub',
+          });
+          generated = {
+            ...created,
+            readme: `# ${created.name}\n\n${created.description}\n`,
+            installable: true,
+          };
+        } else {
+          generated = AgentCatalog.createSkillPlugin({
+            fileName: selectedFile.name,
+            content: uploadedFile.content,
+            name: value('#pub-plugin-name'),
+            description: value('#pub-plugin-description'),
+            agentType: value('#pub-plugin-agent-type'),
+            author: state.data.marketplace?.owner?.name || 'Agent Hub',
+          });
+        }
+      } catch (error) { return error.message; }
+    } else {
+      if (selectedFolder.some(file => file.size > 200 * 1024)) return 'Chaque fichier doit faire au plus 200 Ko.';
+      const uploaded = await Promise.all(selectedFolder.map(file =>
+        readFile(file, AgentCatalog.normalizeAgentFolderPath(file.webkitRelativePath))));
+      try {
+        generated = AgentCatalog.createAgentFolderPlugin({
+          files: uploaded,
+          name: value('#pub-plugin-name'),
+          description: value('#pub-plugin-description'),
+          agentType: value('#pub-plugin-agent-type'),
+          author: state.data.marketplace?.owner?.name || 'Agent Hub',
+        });
+      } catch (error) { return error.message; }
+    }
     const { plugin, metadata } = generated;
     if ((state.data.marketplace_plugins || []).includes(plugin.name)) {
       return `Un agent « ${generated.name} » existe déjà dans le marketplace.`;

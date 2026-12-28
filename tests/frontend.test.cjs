@@ -148,6 +148,34 @@ assert.equal(nestedPlugin.files.find(f => f.path === 'source/agentic_migration_g
 assert.equal(nestedPlugin.files.find(f => f.path === 'source/plugin.json').content, 'original manifest');
 assert.equal(nestedPlugin.files.find(f => f.path === 'source/other/asset.bin').base64, 'AAEC');
 assert.equal(nestedPlugin.installable, true);
+const skillOnlyPlugin = catalog.createSkillPlugin({
+  fileName: 'mon-skill.md',
+  content: '# Mon skill\n\nVérifier les tests unitaires.',
+  name: 'Mon Skill',
+  description: 'Aide à vérifier les tests unitaires.',
+  agentType: 'Tests/QA',
+  author: 'Agent Hub',
+});
+assert.equal(skillOnlyPlugin.plugin.name, 'mon-skill');
+assert.equal(skillOnlyPlugin.installable, true);
+assert.equal(skillOnlyPlugin.metadata.agent_type, 'Tests/QA');
+assert.match(skillOnlyPlugin.files.find(f => f.path === 'skills/mon-skill/SKILL.md').content,
+  /^---\nname: mon-skill\ndescription: "Aide à vérifier les tests unitaires\."\n---/);
+assert.equal(catalog.validatePluginPackage(skillOnlyPlugin.files).plugin.name, 'mon-skill');
+const frontmatterSkill = catalog.createSkillPlugin({
+  fileName: 'SKILL.md',
+  content: '---\nname: Audit Sécurité\ndescription: Vérifie les secrets.\n---\n\nContenu du skill.',
+  name: '',
+  description: '',
+  agentType: 'Sécurité',
+  author: 'Agent Hub',
+});
+assert.equal(frontmatterSkill.plugin.name, 'audit-securite');
+assert.match(frontmatterSkill.files.find(f => f.path === 'skills/audit-securite/SKILL.md').content,
+  /^---\nname: audit-securite\ndescription: "Vérifie les secrets\."\n---\n\nContenu du skill\.$/);
+assert.throws(() => catalog.createSkillPlugin({
+  fileName: 'notes.txt', content: 'test', name: 'Notes', description: 'Desc', agentType: 'Tests/QA', author: 'Team',
+}), /\.md/);
 const multipleRoots = catalog.createAgentFolderPlugin({files:[
   {path:'one/.github/agents/a.agent.md', content:folderFiles[1].content},
   {path:'two/.github/agents/b.agent.md', content:folderFiles[1].content},

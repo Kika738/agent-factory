@@ -304,6 +304,76 @@ window.AgentCatalog = (() => {
     return { name, description, plugin, metadata, files };
   }
 
+  function createSkillPlugin({ fileName, content, name, description, agentType, author }) {
+    if (typeof fileName !== 'string' || !fileName.toLocaleLowerCase('en').endsWith('.md')) {
+      throw new Error('Choisissez un fichier Markdown (.md).');
+    }
+    if (fileName.toLocaleLowerCase('en').endsWith('.agent.md')) {
+      return createAgentPlugin({ fileName, content, agentType, author });
+    }
+    if (typeof content !== 'string' || !content.trim()) {
+      throw new Error('Le fichier Markdown doit être un fichier texte UTF-8 non vide.');
+    }
+    if (!agentTypes.includes(agentType)) throw new Error('Choisissez une typologie d’agent.');
+    if (typeof author !== 'string' || !author.trim()) throw new Error('L’équipe propriétaire du marketplace est manquante.');
+    const stripped = content.replace(/^\uFEFF/, '');
+    const frontmatter = stripped.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+    let fmName = '';
+    let fmDescription = '';
+    let body = stripped;
+    let extraLines = [];
+    if (frontmatter) {
+      const lines = frontmatter[1].split(/\r?\n/);
+      try { fmName = agentFrontmatterValue(lines, 'name'); } catch { fmName = ''; }
+      try { fmDescription = agentFrontmatterValue(lines, 'description'); } catch { fmDescription = ''; }
+      extraLines = lines.filter(line => !/^(?:name|description):/.test(line));
+      body = stripped.slice(frontmatter[0].length);
+    }
+    const finalName = (typeof name === 'string' && name.trim()) || fmName;
+    const finalDescription = (typeof description === 'string' && description.trim()) || fmDescription;
+    if (!finalName || !finalDescription) {
+      throw new Error('Renseignez le nom et la description du skill (dans le formulaire ou le frontmatter YAML).');
+    }
+    const pluginName = finalName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('en').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!pluginName || pluginName.length > 64) {
+      throw new Error('Le nom doit produire un identifiant de plugin de 1 à 64 caractères.');
+    }
+    const headerLines = [`name: ${pluginName}`, `description: ${JSON.stringify(finalDescription)}`, ...extraLines];
+    const cleanBody = body.replace(/^\r?\n+/, '');
+    const skillContent = `---\n${headerLines.join('\n')}\n---\n\n${cleanBody}`;
+    const skillPath = `skills/${pluginName}/SKILL.md`;
+    const plugin = {
+      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+      name: pluginName,
+      description: finalDescription,
+      version: '1.0.0',
+      author: { name: author.trim() },
+    };
+    const metadata = {
+      status: 'published',
+      agents: [],
+      agent_type: agentType,
+    };
+    const files = [
+      { path: 'plugin.json', content: JSON.stringify(plugin, null, 2) + '\n' },
+      { path: 'agenthub.json', content: JSON.stringify(metadata, null, 2) + '\n' },
+      { path: 'README.md', content: `# ${finalName}\n\n${finalDescription}\n` },
+      initialChangelog(plugin.version),
+      { path: skillPath, content: skillContent },
+    ];
+    validatePluginPackage(files);
+    return {
+      name: finalName,
+      description: finalDescription,
+      plugin,
+      metadata,
+      files,
+      readme: skillContent,
+      installable: true,
+    };
+  }
+
   function searchText(item) {
     if (item._search === undefined) {
       const contents = (item.files || []).map(file => `${file.path} ${file.content || ''}`);
@@ -344,5 +414,5 @@ window.AgentCatalog = (() => {
   }
   return { agentTypes, unclassifiedAgentType, normalizePackagePath, isPackageContentPath,
     normalizeAgentFolderPath, createAgentFolderPlugin, validatePackageFiles, validatePluginPackage,
-    createAgentPlugin, filter, typologyGroups, validate };
+    createAgentPlugin, createSkillPlugin, filter, typologyGroups, validate };
 })();
