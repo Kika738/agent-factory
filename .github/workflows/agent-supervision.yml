@@ -48,9 +48,10 @@ jobs:
       - name: Vérifier les commits approuvés
         run: |
           import os, subprocess, sys
-          sub = os.path.join(os.environ["GITHUB_WORKSPACE"], "submission")
-          p1 = subprocess.check_output(["git", "-C", sub, "rev-parse", "HEAD^1"], text=True).strip()
-          p2 = subprocess.check_output(["git", "-C", sub, "rev-parse", "HEAD^2"], text=True).strip()
+          from pathlib import Path
+          sub = Path(os.environ["GITHUB_WORKSPACE"], "submission").resolve().as_posix()
+          p1 = subprocess.check_output(["git", "-c", f"safe.directory={sub}", "-C", sub, "rev-parse", "HEAD^1"], text=True).strip()
+          p2 = subprocess.check_output(["git", "-c", f"safe.directory={sub}", "-C", sub, "rev-parse", "HEAD^2"], text=True).strip()
           if p1 != os.environ["BASE_SHA"] or p2 != os.environ["HEAD_SHA"]:
               sys.exit(1)
       - name: Installer les dépendances de confiance

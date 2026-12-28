@@ -63,8 +63,9 @@ def render_report(package: str, report: dict) -> str:
 def changed_packages(root: Path, base: str) -> list[str]:
     if not re.fullmatch(r"[0-9a-f]{40,64}", base):
         raise ValueError("SHA de base invalide.")
+    safe_root = root.resolve().as_posix()
     result = subprocess.run(
-        ["git", "-C", str(root), "diff", "--name-only", "--no-renames",
+        ["git", "-c", f"safe.directory={safe_root}", "-C", str(root), "diff", "--name-only", "--no-renames",
          "--diff-filter=ACMRT", "-z", base, "HEAD", "--"],
         capture_output=True,
         check=False,
