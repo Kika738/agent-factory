@@ -19,7 +19,7 @@ concurrency:
 jobs:
   supervision:
     name: Supervision agentique (test)
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     environment: agent-supervision
     continue-on-error: true
     env:
