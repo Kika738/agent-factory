@@ -24,7 +24,7 @@ jobs:
     continue-on-error: true
     defaults:
       run:
-        shell: bash
+        shell: python
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -42,17 +42,23 @@ jobs:
           path: submission
           fetch-depth: 0
           persist-credentials: false
-      - name: Vérifier les commits approuvés
-        run: |
-          test "$(git -C "$GITHUB_WORKSPACE/submission" rev-parse 'HEAD^1')" = "$BASE_SHA"
-          test "$(git -C "$GITHUB_WORKSPACE/submission" rev-parse 'HEAD^2')" = "$HEAD_SHA"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Vérifier les commits approuvés
+        run: |
+          import os, subprocess, sys
+          sub = os.path.join(os.environ["GITHUB_WORKSPACE"], "submission")
+          p1 = subprocess.check_output(["git", "-C", sub, "rev-parse", "HEAD^1"], text=True).strip()
+          p2 = subprocess.check_output(["git", "-C", sub, "rev-parse", "HEAD^2"], text=True).strip()
+          if p1 != os.environ["BASE_SHA"] or p2 != os.environ["HEAD_SHA"]:
+              sys.exit(1)
       - name: Installer les dépendances de confiance
         run: |
-          python -I -m pip install -r "$GITHUB_WORKSPACE/trusted/requirements.txt"
-          python -I -m pip install cisco-ai-skill-scanner==2.3.4
+          import os, subprocess, sys
+          req = os.path.join(os.environ["GITHUB_WORKSPACE"], "trusted", "requirements.txt")
+          subprocess.check_call([sys.executable, "-I", "-m", "pip", "install", "-r", req])
+          subprocess.check_call([sys.executable, "-I", "-m", "pip", "install", "cisco-ai-skill-scanner==2.3.4"])
       - name: Analyser les packages modifiés
         id: supervise
         continue-on-error: true
@@ -60,19 +66,21 @@ jobs:
           CAPGEMINI_API_KEY: ${{ secrets.CAPGEMINI_API_KEY }}
           CAPGEMINI_MODEL: ${{ vars.CAPGEMINI_MODEL }}
         run: |
-          marker="$(python -I -c 'import secrets; print(secrets.token_hex(16))')"
-          echo "::stop-commands::$marker"
-          set +e
-          python -I "$GITHUB_WORKSPACE/trusted/scripts/agent_supervision_pr.py" \
-            --root "$GITHUB_WORKSPACE/submission" \
-            --base "$BASE_SHA" \
-            --config "$GITHUB_WORKSPACE/trusted/quality-gate.yaml" \
-            --report-dir "$RUNNER_TEMP/agent-supervision-reports" \
-            --summary "$GITHUB_STEP_SUMMARY"
-          result=$?
-          set -e
-          echo "::$marker::"
-          exit "$result"
+          import os, secrets, subprocess, sys
+          marker = secrets.token_hex(16)
+          print(f"::stop-commands::{marker}", flush=True)
+          ws = os.environ["GITHUB_WORKSPACE"]
+          result = subprocess.run([
+              sys.executable, "-I",
+              os.path.join(ws, "trusted", "scripts", "agent_supervision_pr.py"),
+              "--root", os.path.join(ws, "submission"),
+              "--base", os.environ["BASE_SHA"],
+              "--config", os.path.join(ws, "trusted", "quality-gate.yaml"),
+              "--report-dir", os.path.join(os.environ["RUNNER_TEMP"], "agent-supervision-reports"),
+              "--summary", os.environ["GITHUB_STEP_SUMMARY"],
+          ])
+          print(f"::{marker}::", flush=True)
+          sys.exit(result.returncode)
       - name: Conserver les rapports complets
         if: always() && (steps.supervise.outcome == 'success' || steps.supervise.outcome == 'failure')
         uses: actions/upload-artifact@v4
@@ -83,4 +91,4 @@ jobs:
           retention-days: 7
       - name: Signaler une supervision incomplète
         if: steps.supervise.outcome == 'failure'
-        run: exit 1
+        run: raise SystemExit(1)
