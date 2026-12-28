@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "importer-x2",
+  "description": "importer x2",
+  "version": "1.0.0",
+  "author": {
+    "name": "Agent Hub"
+  }
+}
