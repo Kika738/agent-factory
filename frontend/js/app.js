@@ -89,20 +89,71 @@ function updateAgentTypeField() {
   $('#pub-plugin-description').required = false;
   $('#pub-files-label').hidden = isPlugin;
   $('#pub-files').hidden = isPlugin;
+  $('#pub-solution-files').hidden = isPlugin;
   $('#pub-files').required = !isPlugin;
   $('#pub-agent-type-field').hidden = !required;
   $('#pub-agent-type').required = required;
   $('#pub-category').required = kind === 'applications' || kind === 'solutions';
   $('#pub-gitlab').hidden = kind !== 'applications';
 }
+function setUploadMode(mode) {
+  const isFile = mode === 'file';
+  $('#pub-file-mode').hidden = !isFile;
+  $('#pub-folder-mode').hidden = isFile;
+  document.querySelectorAll('.mode-tab').forEach(tab => {
+    const active = tab.dataset.uploadMode === mode;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
+}
+function updateSelectionSummary() {
+  const file = $('#pub-agent-file').files[0];
+  const folder = [...$('#pub-agent-folder').files];
+  const box = $('#pub-selection-summary');
+  if (!file && !folder.length) {
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  const text = file ?
+    `Fichier sélectionné : ${file.name} (${Math.max(1, Math.round(file.size / 1024))} Ko)` :
+    `Dossier sélectionné : ${folder[0].webkitRelativePath.split('/')[0]} (${folder.length} fichier(s))`;
+  const clear = node('button', 'text-button', 'Retirer');
+  clear.type = 'button';
+  clear.onclick = () => {
+    $('#pub-agent-file').value = '';
+    $('#pub-agent-folder').value = '';
+    updateSelectionSummary();
+  };
+  box.replaceChildren(node('span', '', text), clear);
+  box.hidden = false;
+}
 $('#pub-kind').addEventListener('change', updateAgentTypeField);
+document.querySelectorAll('.mode-tab').forEach(tab => {
+  tab.addEventListener('click', () => setUploadMode(tab.dataset.uploadMode));
+});
 $('#pub-agent-folder').addEventListener('change', () => {
   if ($('#pub-agent-folder').files.length) $('#pub-agent-file').value = '';
+  updateSelectionSummary();
 });
 $('#pub-agent-file').addEventListener('change', () => {
   if ($('#pub-agent-file').files.length) $('#pub-agent-folder').value = '';
+  updateSelectionSummary();
+});
+const dropzone = $('#pub-file-mode');
+dropzone.addEventListener('dragover', event => { event.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', event => {
+  event.preventDefault();
+  dropzone.classList.remove('dragover');
+  if (event.dataTransfer?.files?.length) {
+    $('#pub-agent-file').files = event.dataTransfer.files;
+    $('#pub-agent-folder').value = '';
+    updateSelectionSummary();
+  }
 });
 updateAgentTypeField();
+setUploadMode('file');
 function render() {
   if (!state.data) return;
   const query = $('#search').value;
@@ -558,6 +609,8 @@ async function createPullRequest(item, token) {
 $('#upload-button').onclick = () => {
   $('#publish-form').reset(); $('#pub-error').textContent = '';
   updateAgentTypeField();
+  setUploadMode('file');
+  updateSelectionSummary();
   $('#pub-token').value = window.localStorage.getItem(TOKEN_KEY) || '';
   $('#publish-dialog').showModal();
 };
@@ -574,7 +627,7 @@ $('#publish-form').addEventListener('submit', async event => {
   submit.disabled = true; submit.textContent = 'Création de la pull request…';
   try { result.pr_url = await createPullRequest(result, token); }
   catch (error) { $('#pub-error').textContent = error.message; return; }
-  finally { submit.disabled = false; submit.textContent = 'Envoyer l’agent'; }
+  finally { submit.disabled = false; submit.textContent = 'Créer la pull request'; }
   window.localStorage.setItem(TOKEN_KEY, token);
   if (result.kind !== 'plugins') {
     try { saveSubmissions([...localSubmissions(), result]); } catch { /* La pull request existe déjà. */ }

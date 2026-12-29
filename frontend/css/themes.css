@@ -75,9 +75,19 @@ html[data-theme="dark"] .close {
 
 html[data-theme="dark"] input,
 html[data-theme="dark"] select,
+html[data-theme="dark"] textarea,
 html[data-theme="dark"] .theme-toggle {
   background: #13232d;
   color: var(--navy);
+}
+
+html[data-theme="dark"] .mode-switch,
+html[data-theme="dark"] .publish-token-box {
+  background: #13232d;
+}
+
+html[data-theme="dark"] .mode-tab.active {
+  color: #0b1822;
 }
 
 html[data-theme="dark"] .badge {

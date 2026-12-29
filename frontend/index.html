@@ -52,17 +52,13 @@
     <div class="assistant-heading">
       <div>
         <span class="eyebrow">ASSISTANT AGENT HUB</span>
-        <h2 id="assistant-title">Votre espace assistant</h2>
-        <p id="assistant-description">Préparez vos questions et votre brief pour créer, découvrir et améliorer vos agents et skills.</p>
+        <h2 id="assistant-title">Assistant Agent Hub</h2>
+        <p id="assistant-description">Posez vos questions pour créer, découvrir et améliorer vos agents et skills.</p>
       </div>
       <button class="close" id="close-assistant" type="button" aria-label="Fermer l’assistant">×</button>
     </div>
     <p class="assistant-notice" role="note">Prototype d’interface : aucune IA, recherche dans le catalogue ou analyse d’audit n’est connectée. Les messages restent dans cette page et ne sont pas envoyés. N’incluez pas de secrets ni de données sensibles.</p>
     <p class="assistant-api-status"><strong>API envisagée :</strong> Capgemini Generative Engine <span>Non connectée</span></p>
-    <nav class="assistant-modes" aria-label="Espace de l’assistant">
-      <button type="button" class="active" id="assistant-chat-mode" aria-pressed="true" aria-controls="assistant-chat">Discussion</button>
-      <button type="button" id="assistant-brief-mode" aria-pressed="false" aria-controls="assistant-workspace">Préparer un brief</button>
-    </nav>
     <section id="assistant-chat" class="assistant-chat" aria-label="Discussion avec l’assistant">
       <div class="assistant-conversation">
         <div class="assistant-conversation-heading">
@@ -99,38 +95,6 @@
         </button>
       </aside>
     </section>
-    <div class="assistant-workspace" id="assistant-workspace" hidden>
-      <form id="assistant-form" class="assistant-form">
-        <fieldset>
-          <legend>Que souhaitez-vous créer ?</legend>
-          <div class="assistant-kind-options">
-            <label><input type="radio" name="kind" value="agent" checked> <span>Un agent</span></label>
-            <label><input type="radio" name="kind" value="skill"> <span>Un skill</span></label>
-          </div>
-        </fieldset>
-        <label for="assistant-objective">Quel besoin souhaitez-vous couvrir ?</label>
-        <textarea id="assistant-objective" name="objective" rows="5" minlength="10" maxlength="1600" required placeholder="Ex. Aider l’équipe à analyser les erreurs dans les logs d’une application Spring Boot et proposer des pistes de diagnostic."></textarea>
-        <label for="assistant-technologies">Technologies ou outils concernés <span>(facultatif)</span></label>
-        <input id="assistant-technologies" name="technologies" maxlength="300" placeholder="Ex. Java, Spring Boot, Kibana">
-        <label for="assistant-knowledge">Sources de connaissance à consulter <span>(facultatif)</span></label>
-        <input id="assistant-knowledge" name="knowledge" maxlength="500" placeholder="Ex. standards d’architecture, runbook de l’application">
-        <label for="assistant-context">Contexte et limites à respecter <span>(facultatif)</span></label>
-        <textarea id="assistant-context" name="context" rows="3" maxlength="1000" placeholder="Ex. Utiliser uniquement la documentation validée par l’équipe. Ne pas modifier le code."></textarea>
-        <div class="assistant-form-actions">
-          <button class="primary" type="submit">Structurer mon brief</button>
-          <button class="text-button" id="assistant-reset" type="reset">Effacer</button>
-        </div>
-      </form>
-      <section class="assistant-preview" aria-labelledby="assistant-preview-title">
-        <div class="assistant-preview-heading">
-          <div><span class="eyebrow">ÉTAPE 1 SUR 2</span><h3 id="assistant-preview-title">Brief de départ</h3></div>
-          <button class="secondary" id="assistant-copy" type="button" disabled>Copier</button>
-        </div>
-        <p id="assistant-empty" class="assistant-empty">Votre brief structuré apparaîtra ici après avoir décrit votre besoin.</p>
-        <pre id="assistant-output" hidden></pre>
-        <p id="assistant-status" class="assistant-status" aria-live="polite"></p>
-      </section>
-    </div>
   </dialog>
   <dialog id="detail-dialog" aria-labelledby="detail-title">
     <div class="dialog-top"><span class="eyebrow" id="detail-kind"></span><button class="close" id="close-detail" aria-label="Fermer la fiche">×</button></div>
@@ -169,45 +133,103 @@
     <section><h3>Fichiers et ressources</h3><div class="file-browser"><div class="file-list" id="files"></div><div class="file-preview"><div class="file-header"><span id="file-path"></span><button class="text-button" id="copy-file">Copier</button></div><pre id="file-content"></pre></div></div></section>
   </dialog>
   <dialog id="publish-dialog" aria-labelledby="publish-title">
-    <button class="close" id="close-publish" aria-label="Fermer">×</button>
-    <h2 id="publish-title">Proposer un agent</h2>
-    <p class="small">Choisissez votre dossier. Agent Hub conserve ses fichiers et leur arborescence, puis ouvre une <strong>pull request</strong> pour revue.</p>
+    <div class="dialog-top">
+      <div>
+        <h2 id="publish-title">Proposer un agent</h2>
+        <p class="small publish-subtitle">Partagez un skill <code>.md</code>, un profil <code>.agent.md</code> ou un dossier complet via pull request.</p>
+      </div>
+      <button class="close" id="close-publish" aria-label="Fermer">×</button>
+    </div>
     <form id="publish-form" class="upload-form">
-      <select id="pub-kind" aria-label="Type"><option value="plugins">Agent Copilot</option><option value="solutions">Solution partageable</option></select>
-      <div id="pub-metadata-fields">
-        <input id="pub-name" placeholder="Nom de l’agent" required>
-        <textarea id="pub-description" rows="2" placeholder="Description" required></textarea>
-        <input id="pub-owner" placeholder="Équipe ou propriétaire" required>
-        <input id="pub-category" placeholder="Catégorie (ex. Modernisation)" required>
+      <div class="publish-section">
+        <label class="field-label" for="pub-kind">Type de contribution</label>
+        <select id="pub-kind" aria-label="Type">
+          <option value="plugins">Agent ou Skill Copilot</option>
+          <option value="solutions">Solution partageable</option>
+        </select>
+      </div>
+      <div id="pub-metadata-fields" class="publish-section">
+        <div class="form-grid">
+          <div>
+            <label class="field-label" for="pub-name">Nom de la solution</label>
+            <input id="pub-name" placeholder="Ex. Migration SOAP vers REST" required>
+          </div>
+          <div>
+            <label class="field-label" for="pub-owner">Équipe ou propriétaire</label>
+            <input id="pub-owner" placeholder="Ex. Équipe Architecture" required>
+          </div>
+        </div>
+        <label class="field-label" for="pub-description">Description</label>
+        <textarea id="pub-description" rows="2" placeholder="Décrivez le cas d’usage et le périmètre" required></textarea>
+        <div class="form-grid">
+          <div>
+            <label class="field-label" for="pub-category">Catégorie</label>
+            <input id="pub-category" placeholder="Ex. Modernisation" required>
+          </div>
+          <div>
+            <label class="field-label" for="pub-version">Version</label>
+            <input id="pub-version" placeholder="0.1.0">
+          </div>
+        </div>
         <div id="pub-agent-type-field">
-          <label class="small" for="pub-agent-type">Typologie d’agent</label>
+          <label class="field-label" for="pub-agent-type">Typologie d’agent</label>
           <select id="pub-agent-type" required></select>
         </div>
         <input id="pub-technologies" placeholder="Technologies, séparées par des virgules">
-        <input id="pub-version" placeholder="Version (0.1.0)">
         <input id="pub-gitlab" type="number" min="1" placeholder="ID projet GitLab (applications)">
       </div>
-      <div id="plugin-agent-fields" hidden>
-        <label class="small" for="pub-plugin-name">Nom du package</label>
-        <input id="pub-plugin-name" placeholder="Nom du package">
-        <label class="small" for="pub-plugin-description">Description du package</label>
-        <textarea id="pub-plugin-description" rows="2" placeholder="Description du package"></textarea>
-        <label class="small" for="pub-plugin-agent-type">Typologie d’agent</label>
-        <select id="pub-plugin-agent-type"></select>
-        <p class="small">N’incluez aucun secret, mot de passe ou donnée client.</p>
-        <p class="small">Avec un seul dossier .github, ses profils directs et les skills ayant un SKILL.md sont copiés pour Copilot CLI ; vérifiez leurs références. Les autres fichiers restent disponibles pour installation manuelle. Sans .github ou s’il y en a plusieurs, aucun composant n’est copié. Le README à la racine, ou unique dans le dossier, est affiché sur la fiche. Les workflows sont interdits. Les hooks, scripts et serveurs MCP demandent une revue renforcée.</p>
-        <label class="small" for="pub-agent-folder">Dossier à proposer (200 Ko maximum par fichier)</label>
-        <input id="pub-agent-folder" type="file" multiple webkitdirectory>
-        <label class="small" for="pub-agent-file">Ou un fichier .md seul (skill .md / SKILL.md ou profil .agent.md, 200 Ko max)</label>
-        <input id="pub-agent-file" type="file" accept=".md">
+      <div id="plugin-agent-fields" class="publish-section" hidden>
+        <div class="form-grid">
+          <div>
+            <label class="field-label" for="pub-plugin-name">Nom</label>
+            <input id="pub-plugin-name" placeholder="Ex. Audit Sécurité (ou frontmatter YAML)">
+          </div>
+          <div>
+            <label class="field-label" for="pub-plugin-agent-type">Typologie d’agent</label>
+            <select id="pub-plugin-agent-type"></select>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="pub-plugin-description">Description</label>
+          <textarea id="pub-plugin-description" rows="2" placeholder="À quoi sert cet agent ou skill ? (optionnel si présent dans le frontmatter YAML)"></textarea>
+        </div>
+        <div class="mode-switch" role="tablist" aria-label="Format à envoyer">
+          <button type="button" class="mode-tab active" data-upload-mode="file" aria-selected="true">Fichier .md seul</button>
+          <button type="button" class="mode-tab" data-upload-mode="folder" aria-selected="false">Dossier complet</button>
+        </div>
+        <div id="pub-file-mode" class="dropzone">
+          <label class="dropzone-label" for="pub-agent-file">
+            <strong>Déposez un fichier <code>.md</code> ici ou cliquez pour parcourir</strong>
+            <span class="small">Skill seul (<code>SKILL.md</code> / <code>mon-skill.md</code>) ou profil <code>.agent.md</code> · 200 Ko max</span>
+          </label>
+          <input id="pub-agent-file" class="file-input-overlay" type="file" accept=".md">
+        </div>
+        <div id="pub-folder-mode" class="dropzone" hidden>
+          <label class="dropzone-label" for="pub-agent-folder">
+            <strong>Sélectionnez le dossier du package</strong>
+            <span class="small">L’arborescence est conservée · 200 Ko maximum par fichier</span>
+          </label>
+          <input id="pub-agent-folder" class="file-input-overlay" type="file" multiple webkitdirectory>
+        </div>
+        <div id="pub-selection-summary" class="selection-summary" hidden></div>
+        <details class="publish-tips">
+          <summary>Règles de validation et compatibilité Copilot CLI</summary>
+          <p class="small">N’incluez aucun secret, mot de passe ou donnée client. Les workflows (<code>.github/workflows</code>) sont interdits ; les hooks, scripts et serveurs MCP demandent une revue renforcée.</p>
+          <p class="small">Pour un dossier avec un seul <code>.github</code>, les profils directs et les skills avec <code>SKILL.md</code> sont adaptés pour Copilot CLI. Pour un fichier <code>.md</code> seul, un package plugin conforme est généré automatiquement.</p>
+        </details>
       </div>
-      <label class="small" id="pub-files-label" for="pub-files">Sélectionnez le dossier racine du package ; l’arborescence est conservée. Chaque fichier doit faire au plus 200 Ko.</label>
-      <input id="pub-files" type="file" multiple webkitdirectory>
-      <label class="small" for="pub-token">Jeton GitHub fine-grained limité à ce dépôt, avec Contents et Pull requests en écriture. Il est stocké dans ce navigateur et envoyé à l’API GitHub pour créer la branche et la pull request.</label>
-      <input id="pub-token" type="password" autocomplete="off" placeholder="github_pat_…">
+      <div id="pub-solution-files" class="publish-section">
+        <label class="field-label" id="pub-files-label" for="pub-files">Dossier racine du package (200 Ko max par fichier)</label>
+        <input id="pub-files" type="file" multiple webkitdirectory>
+      </div>
+      <div class="publish-section publish-token-box">
+        <label class="field-label" for="pub-token">Jeton GitHub (fine-grained)</label>
+        <input id="pub-token" type="password" autocomplete="off" placeholder="github_pat_…">
+        <p class="small">Limité à ce dépôt avec <strong>Contents</strong> et <strong>Pull requests</strong> en écriture. Conservé localement dans votre navigateur.</p>
+      </div>
       <p class="error-text" id="pub-error" role="status"></p>
-      <div class="actions">
-        <button class="primary" type="submit">Envoyer l’agent</button>
+      <div class="actions publish-actions">
+        <button class="primary" type="submit">Créer la pull request</button>
       </div>
     </form>
   </dialog>
