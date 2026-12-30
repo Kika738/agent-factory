@@ -9,6 +9,15 @@
   },
   "plugins": [
     {
+      "name": "guard-agent-skill",
+      "description": "guard_agent_skill",
+      "version": "1.0.0",
+      "source": "./plugins/guard-agent-skill",
+      "author": {
+        "name": "Agent Hub"
+      }
+    },
+    {
       "name": "security-agent",
       "description": "test security agent",
       "version": "1.0.0",
