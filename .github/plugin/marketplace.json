@@ -43,6 +43,15 @@
       "author": {
         "name": "Agent Hub"
       }
+    },
+    {
+      "name": "test-un-agent-avec-llm",
+      "description": "test un agent avec llm",
+      "version": "1.0.0",
+      "source": "./plugins/test-un-agent-avec-llm",
+      "author": {
+        "name": "Agent Hub"
+      }
     }
   ]
 }
