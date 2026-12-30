@@ -3,11 +3,13 @@
 import argparse
 import json
 import os
+import random
 import sys
 import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import yaml
@@ -18,6 +20,7 @@ import cisco_skill_scan
 API_URL = "https://openai.generative-eu.engine.capgemini.com/v1/chat/completions"
 MAX_INPUT_BYTES = 100_000
 MAX_RESPONSE_BYTES = 1_000_000
+MAX_RETRY_DELAY = 60
 ROLES = {
     "securite": "Examine les risques de sécurité, les outils et les instructions suspectes.",
     "conformite": "Compare le contenu aux règles fournies ; signale les exigences non vérifiables.",
@@ -134,6 +137,19 @@ def parse_json_content(content: str) -> object:
         return obj
 
 
+def retry_after_seconds(header: str | None) -> float | None:
+    if not header:
+        return None
+    header = header.strip()
+    if header.isascii() and header.isdigit():
+        return float(header)
+    try:
+        date = parsedate_to_datetime(header)
+        return max(0, date.timestamp() - time.time()) if date.tzinfo is not None else None
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
 def invoke_model(model: str, api_key: str, role: str, instruction: str, context: dict) -> dict:
     payload = {
         "model": model,
@@ -155,11 +171,16 @@ def invoke_model(model: str, api_key: str, role: str, instruction: str, context:
                 raw = response.read(MAX_RESPONSE_BYTES + 1)
             break
         except urllib.error.HTTPError as error:
-            if error.code in (429, 503) and attempt < 3:
-                retry_after = error.headers.get("Retry-After") if error.headers else None
-                delay = int(retry_after) if retry_after and retry_after.isdigit() else 15 * (attempt + 1)
-                time.sleep(min(max(delay, 1), 60))
-                continue
+            if error.code in (429, 503):
+                delay = retry_after_seconds(error.headers.get("Retry-After") if error.headers else None)
+                if delay is not None and delay > MAX_RETRY_DELAY:
+                    raise SupervisionError(
+                        f"API indisponible pour l'agent {role} : HTTP {error.code}. "
+                        f"Le délai demandé dépasse {MAX_RETRY_DELAY} s ; relancez plus tard."
+                    ) from error
+                if attempt < 3:
+                    time.sleep(max(delay, 1) if delay is not None else random.uniform(0.75, 1) * 15 * 2**attempt)
+                    continue
             raise SupervisionError(f"API indisponible pour l'agent {role} : HTTP {error.code}.") from error
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             raise SupervisionError(f"Impossible de contacter l'API pour l'agent {role}.") from error
@@ -229,7 +250,12 @@ def supervise(
     report["orchestrateur"] = invoke_model(
         model, api_key, "orchestrateur",
         "Consolide les analyses spécialisées, indique les désaccords et les incertitudes.",
-        {**context, "agents": reviews},
+        {
+            "package": relative,
+            "fichiers_non_analyses": skipped,
+            "analyse_statique": report["analyse_statique"],
+            "agents": reviews,
+        },
     )
     report["statut"] = "termine_revue_humaine_requise"
 

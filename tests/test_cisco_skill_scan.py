@@ -137,6 +137,30 @@ class CiscoSkillScanTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("SKILL_SCANNER_LLM_API_KEY", report)
 
+    def test_reports_failed_adjudication_without_litellm_banner(self):
+        skill = self.root / "plugins" / "demo" / "skills" / "review" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("test", encoding="utf-8")
+        result = CompletedProcess(
+            args=[],
+            returncode=1,
+            stdout=(
+                "Give Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new\n"
+                "LiteLLM.Info: If you need to debug this error, use `litellm.turn_on_debug()'.\n"
+                "# Agent Skills Security Scan Report\n- **High:** 1\n"
+            ),
+            stderr="Adjudication is not producing verdicts (Error code: 403 - Access denied).",
+        )
+        environment = {"SKILL_SCANNER_LLM_API_KEY": "key", "SKILL_SCANNER_LLM_MODEL": "model"}
+        with patch.dict(os.environ, environment), patch("cisco_skill_scan._run_scan", return_value=result):
+            code, report = scan_repository(self.root, package_roots=("plugins/demo",), use_llm_judge=True)
+        self.assertEqual(code, 1)
+        self.assertNotIn("LiteLLM.Info", report)
+        self.assertNotIn("Give Feedback", report)
+        self.assertIn("Adjudication LLM sans verdict", report)
+        self.assertIn("Error code: 403", report)
+        self.assertIn("- **High:** 1", report)
+
 
 if __name__ == "__main__":
     unittest.main()

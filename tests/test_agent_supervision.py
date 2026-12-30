@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+from email.utils import formatdate
 from pathlib import Path
 from unittest.mock import patch
 
@@ -55,8 +56,8 @@ class SupervisionTests(unittest.TestCase):
         orchestrator_context = model.call_args_list[3].args[4]
         self.assertEqual(set(orchestrator_context["agents"]), {"securite", "conformite", "qualite"})
         self.assertIn("analyse_statique", orchestrator_context)
-        self.assertIn("fichiers", orchestrator_context)
-        self.assertIn("regles", orchestrator_context)
+        self.assertNotIn("fichiers", orchestrator_context)
+        self.assertNotIn("regles", orchestrator_context)
         self.assertNotIn("fichiers", report)
 
     def test_continues_to_api_when_static_gate_flags_sensitive_data(self):
@@ -153,6 +154,19 @@ class SupervisionTests(unittest.TestCase):
             actual = supervision.invoke_model("fake-model", "fake-key", "orchestrateur", "Review", {})
         self.assertEqual(actual, review)
         sleep.assert_called_once_with(2)
+
+    def test_api_does_not_retry_before_http_date_when_delay_exceeds_budget(self):
+        error = urllib.error.HTTPError(
+            supervision.API_URL, 429, "Too Many Requests", {"Retry-After": formatdate(1090, usegmt=True)}, None,
+        )
+        with patch("agent_supervision.urllib.request.build_opener") as build, \
+             patch("agent_supervision.time.time", return_value=1000), \
+             patch("agent_supervision.time.sleep") as sleep:
+            build.return_value.open.side_effect = error
+            with self.assertRaisesRegex(supervision.SupervisionError, "HTTP 429.*relancez plus tard"):
+                supervision.invoke_model("fake-model", "fake-key", "orchestrateur", "Review", {})
+        build.return_value.open.assert_called_once()
+        sleep.assert_not_called()
 
     def test_cli_writes_completed_report(self):
         target = self.root / "report.json"

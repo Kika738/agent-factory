@@ -10,6 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTENT_ROOTS = ("plugins", "solutions", "applications", "agents")
+LITELLM_BANNER_PREFIXES = ("Give Feedback / Get Help:", "LiteLLM.Info:")
+ADJUDICATION_FAILURE_MARKER = "Adjudication is not producing verdicts"
 
 
 @dataclass(frozen=True)
@@ -161,6 +163,33 @@ def _run_scan(
     )
 
 
+def _append_scan_result(
+    report: list[str], result: subprocess.CompletedProcess, staged_root: Path, label: str
+) -> bool:
+    # LiteLLM prints a help banner on stdout for every failed call; the cause is on stderr.
+    output = "\n".join(
+        line
+        for line in result.stdout.splitlines()
+        if not line.strip().startswith(LITELLM_BANNER_PREFIXES)
+    )
+    output = output.replace(str(staged_root), label).strip()
+    errors = result.stderr.replace(str(staged_root), label).strip()
+    if ADJUDICATION_FAILURE_MARKER in errors:
+        report.extend(
+            (
+                "> **Adjudication LLM sans verdict** : l’appel au modèle a échoué. Les constats gardent "
+                "leur sévérité statique d’origine. Cause dans la sortie d’erreur ci-dessous.",
+                "",
+            )
+        )
+    report.append(output or "Le scanner n’a produit aucun rapport.")
+    if errors:
+        report.extend(("", "### Sortie d’erreur", "", "```text", errors, "```"))
+    if result.returncode:
+        report.extend(("", f"Le scanner a terminé avec le code `{result.returncode}`."))
+    return bool(result.returncode)
+
+
 def scan_repository(
     root: Path,
     scanner: str = "skill-scanner",
@@ -206,13 +235,8 @@ def scan_repository(
             if targets.skills:
                 report.extend(("## Skills", ""))
                 result = _run_scan(scanner, skills_root, False, root, use_llm_judge)
-                output = result.stdout.replace(str(skills_root), "skills").strip()
-                report.append(output or "Le scanner n’a produit aucun rapport.")
-                if result.stderr.strip():
-                    report.extend(("", "### Sortie d’erreur", "", "```text", result.stderr.strip(), "```"))
-                if result.returncode:
+                if _append_scan_result(report, result, skills_root, "skills"):
                     exit_code = 1
-                    report.extend(("", f"Le scanner a terminé avec le code `{result.returncode}`."))
             else:
                 report.extend(("## Skills", "", "Aucun fichier `SKILL.md` trouvé.", ""))
 
@@ -229,13 +253,8 @@ def scan_repository(
                 )
                 report.append("")
                 result = _run_scan(scanner, agents_root, True, root, use_llm_judge)
-                output = result.stdout.replace(str(agents_root), "agent-profiles").strip()
-                report.append(output or "Le scanner n’a produit aucun rapport.")
-                if result.stderr.strip():
-                    report.extend(("", "### Sortie d’erreur", "", "```text", result.stderr.strip(), "```"))
-                if result.returncode:
+                if _append_scan_result(report, result, agents_root, "agent-profiles"):
                     exit_code = 1
-                    report.extend(("", f"Le scanner a terminé avec le code `{result.returncode}`."))
             else:
                 report.extend(("## Profils d’agents", "", "Aucun fichier `*.agent.md` trouvé.", ""))
 

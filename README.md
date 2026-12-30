@@ -293,7 +293,7 @@ Le même workflow exécute aussi Cisco Skill Scanner `2.3.4` sur les `SKILL.md` 
 
 ### Supervision agentique locale
 
-`scripts/agent_supervision.py` exécute les deux analyses statiques sur un package présent localement, puis transmet leurs résultats, les fichiers texte UTF-8 du package et `quality-gate.yaml` à trois agents IA (sécurité, conformité et qualité). Un quatrième appel consolide leurs réponses. Le rapport JSON conserve séparément les constats statiques et les analyses IA ; il reste informatif et nécessite une revue humaine. Le superviseur ne modifie ni ne masque les constats statiques et ne fusionne aucune PR.
+`scripts/agent_supervision.py` exécute les deux analyses statiques sur un package présent localement, puis transmet leurs résultats, les fichiers texte UTF-8 du package et `quality-gate.yaml` à trois agents IA (sécurité, conformité et qualité). Un quatrième appel consolide leurs réponses et les constats statiques, sans renvoyer les fichiers ni les règles. Le rapport JSON conserve séparément les constats statiques et les analyses IA ; il reste informatif et nécessite une revue humaine. Le superviseur ne modifie ni ne masque les constats statiques et ne fusionne aucune PR.
 
 La commande utilise l’API OpenAI-compatible Capgemini avec une authentification Bearer supposée. Il faut Python 3.11 ou supérieur, les dépendances de `requirements.txt` et Cisco Skill Scanner `2.3.4` installé séparément. Configurer `CAPGEMINI_MODEL` et `CAPGEMINI_API_KEY` dans l’environnement local, sans placer la clé dans le dépôt. Par exemple, sous PowerShell :
 
@@ -304,6 +304,8 @@ $cle = Read-Host "Clé API" -AsSecureString
 $env:CAPGEMINI_API_KEY = [System.Net.NetworkCredential]::new("", $cle).Password
 python scripts\agent_supervision.py --entry plugins\mon-plugin --report build\supervision.json --autoriser-envoi
 ```
+
+En cas de HTTP 429 ou 503, le script réessaie en respectant `Retry-After` si l’API l’indique. Si le délai demandé dépasse 60 secondes, il arrête l’analyse et demande de relancer plus tard plutôt que de rappeler l’API trop tôt.
 
 Le rapport doit être un nouveau fichier situé hors du package ; un échec produit un rapport `incomplet` et un code de sortie non nul. Il peut contenir des informations sensibles : ne pas le publier sans revue. Un code Cisco `1` est conservé comme « constats ou erreur à vérifier », car le wrapper ne distingue pas ces deux cas. Les fichiers binaires ou non UTF-8 sont signalés comme non analysés par les agents IA ; le contenu texte au-delà de 100 Ko interrompt le traitement.
 
