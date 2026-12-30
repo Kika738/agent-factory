@@ -9,6 +9,15 @@
   },
   "plugins": [
     {
+      "name": "agent-security-v21",
+      "description": "agent security _v21",
+      "version": "1.0.0",
+      "source": "./plugins/agent-security-v21",
+      "author": {
+        "name": "Agent Hub"
+      }
+    },
+    {
       "name": "security-agent",
       "description": "test security agent",
       "version": "1.0.0",
