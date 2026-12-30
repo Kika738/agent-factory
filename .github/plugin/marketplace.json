@@ -18,6 +18,15 @@
       }
     },
     {
+      "name": "skill-tet-vulnerability",
+      "description": "skill_tet vulnerability",
+      "version": "1.0.0",
+      "source": "./plugins/skill-tet-vulnerability",
+      "author": {
+        "name": "Agent Hub"
+      }
+    },
+    {
       "name": "ssssssss",
       "description": "ssssssssss",
       "version": "1.0.0",
