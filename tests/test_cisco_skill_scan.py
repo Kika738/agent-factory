@@ -106,7 +106,7 @@ class CiscoSkillScanTests(unittest.TestCase):
             skill.parent.mkdir(parents=True, exist_ok=True)
             skill.write_text("test", encoding="utf-8")
         staged = []
-        def capture_scan(scanner, target_root, lenient, root):
+        def capture_scan(scanner, target_root, lenient, root, use_llm_judge=False):
             staged.extend(path.relative_to(target_root).as_posix() for path in target_root.rglob("SKILL.md"))
             return CompletedProcess(args=[], returncode=0, stdout="scan complete", stderr="")
         with patch("cisco_skill_scan._run_scan", side_effect=capture_scan) as run_scan:
@@ -122,6 +122,20 @@ class CiscoSkillScanTests(unittest.TestCase):
              )) as run:
             _run_scan("scanner", self.root, False, self.root)
         self.assertNotIn("CAPGEMINI_API_KEY", run.call_args.kwargs["env"])
+        self.assertNotIn("--adjudicate", run.call_args.args[0])
+
+    def test_llm_judge_enables_cisco_adjudication(self):
+        with patch("cisco_skill_scan.subprocess.run", return_value=CompletedProcess(
+            args=[], returncode=0, stdout="", stderr=""
+        )) as run:
+            _run_scan("scanner", self.root, False, self.root, use_llm_judge=True)
+        self.assertIn("--adjudicate", run.call_args.args[0])
+
+    def test_llm_judge_requires_model_and_api_key(self):
+        with patch.dict(os.environ, {}, clear=True):
+            code, report = scan_repository(self.root, use_llm_judge=True)
+        self.assertEqual(code, 2)
+        self.assertIn("SKILL_SCANNER_LLM_API_KEY", report)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 name: Agent Quality Gate
 
 on:
-  pull_request:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -10,49 +11,69 @@ jobs:
   agent-quality:
     name: Agent Quality Gate
     runs-on: ubuntu-latest
+    environment: agent-supervision
     continue-on-error: true
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Indiquer le mode informatif
         run: |
           echo "> **Mode informatif :** ce job ne bloque pas la PR. Les mentions « publication bloquée » indiquent des erreurs à corriger, mais ne bloquent pas la fusion." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
+          path: trusted
           persist-credentials: false
+      - name: Charger la contribution comme données
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number }}/merge
+          fetch-depth: 0
+          path: submission
+          persist-credentials: false
+      - name: Vérifier les commits de la contribution
+        run: |
+          submission="$GITHUB_WORKSPACE/submission"
+          parent_base="$(git -C "$submission" rev-parse HEAD^1)"
+          parent_head="$(git -C "$submission" rev-parse HEAD^2)"
+          test "$parent_base" = "$BASE_SHA"
+          test "$parent_head" = "$HEAD_SHA"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Charger le validateur et les règles de la branche cible
         run: |
-          git show "$BASE_SHA:scripts/agent_quality_gate.py" > "$RUNNER_TEMP/agent_quality_gate.py"
-          git show "$BASE_SHA:quality-gate.yaml" > "$RUNNER_TEMP/quality-gate.yaml"
-          git show "$BASE_SHA:requirements.txt" > "$RUNNER_TEMP/agent-quality-requirements.txt"
+          git -C "$GITHUB_WORKSPACE/trusted" show "$BASE_SHA:scripts/agent_quality_gate.py" > "$RUNNER_TEMP/agent_quality_gate.py"
+          git -C "$GITHUB_WORKSPACE/trusted" show "$BASE_SHA:quality-gate.yaml" > "$RUNNER_TEMP/quality-gate.yaml"
+          git -C "$GITHUB_WORKSPACE/trusted" show "$BASE_SHA:requirements.txt" > "$RUNNER_TEMP/agent-quality-requirements.txt"
           python -I -m pip install -r "$RUNNER_TEMP/agent-quality-requirements.txt"
       - name: Vérifier les packages modifiés
         id: quality-gate
         continue-on-error: true
         run: |
           python -I "$RUNNER_TEMP/agent_quality_gate.py" \
-            --root "$GITHUB_WORKSPACE" --config "$RUNNER_TEMP/quality-gate.yaml" \
+            --root "$GITHUB_WORKSPACE/submission" --config "$RUNNER_TEMP/quality-gate.yaml" \
             --base "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Installer Cisco Skill Scanner
         run: python -m pip install cisco-ai-skill-scanner==2.3.4
       - name: Charger l’orchestrateur de scan depuis la branche cible
         run: |
-          if git cat-file -e "$BASE_SHA:scripts/cisco_skill_scan.py" 2>/dev/null; then
-            git show "$BASE_SHA:scripts/cisco_skill_scan.py" > "$RUNNER_TEMP/cisco_skill_scan.py"
-          else
-            cp scripts/cisco_skill_scan.py "$RUNNER_TEMP/cisco_skill_scan.py"
-          fi
+          git -C "$GITHUB_WORKSPACE/trusted" show "$BASE_SHA:scripts/cisco_skill_scan.py" > "$RUNNER_TEMP/cisco_skill_scan.py"
       - name: Scanner les skills et profils d’agents
         id: cisco-scan
         continue-on-error: true
+        env:
+          SKILL_SCANNER_LLM_API_KEY: ${{ secrets.CAPGEMINI_API_KEY }}
+          SKILL_SCANNER_LLM_MODEL: ${{ vars.CAPGEMINI_MODEL }}
+          SKILL_SCANNER_LLM_BASE_URL: https://openai.generative-eu.engine.capgemini.com/v1
+          SKILL_SCANNER_LLM_PROVIDER: openai-compatible
         run: |
           python -I "$RUNNER_TEMP/cisco_skill_scan.py" \
-            --root "$GITHUB_WORKSPACE" \
+            --root "$GITHUB_WORKSPACE/submission" \
             --base "$BASE_SHA" \
+            --use-llm-judge \
             --report "$RUNNER_TEMP/cisco-skill-scan.md"
       - name: Ajouter le rapport Cisco au résumé
         if: always()

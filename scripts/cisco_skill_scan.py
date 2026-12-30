@@ -125,7 +125,13 @@ def stage_targets(
     return skills_root, agents_root, agent_mapping
 
 
-def _run_scan(scanner: str, target_root: Path, lenient: bool, root: Path) -> subprocess.CompletedProcess:
+def _run_scan(
+    scanner: str,
+    target_root: Path,
+    lenient: bool,
+    root: Path,
+    use_llm_judge: bool = False,
+) -> subprocess.CompletedProcess:
     command = [
         scanner,
         "scan-all",
@@ -138,6 +144,8 @@ def _run_scan(scanner: str, target_root: Path, lenient: bool, root: Path) -> sub
     ]
     if lenient:
         command.append("--lenient")
+    if use_llm_judge:
+        command.append("--adjudicate")
     environment = os.environ.copy()
     environment["NO_COLOR"] = "1"
     environment.pop("CAPGEMINI_API_KEY", None)
@@ -158,12 +166,18 @@ def scan_repository(
     scanner: str = "skill-scanner",
     base: str | None = None,
     package_roots: tuple[str, ...] | None = None,
+    use_llm_judge: bool = False,
 ) -> tuple[int, str]:
     root = root.resolve()
     report = [
         "# Cisco Skill Scanner",
         "",
-        "Analyse locale sans LLM : aucun contenu n’est envoyé à un fournisseur de modèle.",
+        (
+            "Analyse statique avec adjudication LLM : le fournisseur peut recevoir le contexte "
+            "des constats statiques HIGH ou CRITICAL."
+            if use_llm_judge
+            else "Analyse locale sans LLM : aucun contenu n’est envoyé à un fournisseur de modèle."
+        ),
         "Les constats HIGH ou CRITICAL font échouer le contrôle ; les autres restent dans le rapport.",
         "",
     ]
@@ -171,6 +185,14 @@ def scan_repository(
     try:
         if not root.is_dir():
             raise ValueError(f"Racine de dépôt introuvable : {root}")
+        if use_llm_judge and not all(
+            os.environ.get(name, "").strip()
+            for name in ("SKILL_SCANNER_LLM_API_KEY", "SKILL_SCANNER_LLM_MODEL")
+        ):
+            raise ValueError(
+                "L’adjudication LLM est demandée, mais SKILL_SCANNER_LLM_API_KEY ou "
+                "SKILL_SCANNER_LLM_MODEL n’est pas configuré."
+            )
         if base and package_roots is not None:
             raise ValueError("Choisir une base Git ou des packages explicites, pas les deux.")
         if base:
@@ -183,7 +205,7 @@ def scan_repository(
 
             if targets.skills:
                 report.extend(("## Skills", ""))
-                result = _run_scan(scanner, skills_root, False, root)
+                result = _run_scan(scanner, skills_root, False, root, use_llm_judge)
                 output = result.stdout.replace(str(skills_root), "skills").strip()
                 report.append(output or "Le scanner n’a produit aucun rapport.")
                 if result.stderr.strip():
@@ -206,7 +228,7 @@ def scan_repository(
                     for staged, source in sorted(agent_mapping.items())
                 )
                 report.append("")
-                result = _run_scan(scanner, agents_root, True, root)
+                result = _run_scan(scanner, agents_root, True, root, use_llm_judge)
                 output = result.stdout.replace(str(agents_root), "agent-profiles").strip()
                 report.append(output or "Le scanner n’a produit aucun rapport.")
                 if result.stderr.strip():
@@ -229,9 +251,16 @@ def main() -> int:
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--scanner", default="skill-scanner")
     parser.add_argument("--base", help="SHA de base ; limite le scan aux packages modifiés.")
+    parser.add_argument(
+        "--use-llm-judge",
+        action="store_true",
+        help="Active l’adjudication LLM Cisco pour les constats statiques HIGH ou CRITICAL.",
+    )
     args = parser.parse_args()
 
-    exit_code, content = scan_repository(args.root, args.scanner, args.base)
+    exit_code, content = scan_repository(
+        args.root, args.scanner, args.base, use_llm_judge=args.use_llm_judge
+    )
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(content, encoding="utf-8")
     print(content)
