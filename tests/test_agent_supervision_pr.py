@@ -83,7 +83,6 @@ class SupervisionPRTests(unittest.TestCase):
             }],
         }
         with patch.dict(os.environ, {"CAPGEMINI_MODEL": "fake-model", "CAPGEMINI_API_KEY": "fake-key"}), \
-             patch.object(agent_supervision.cisco_skill_scan, "scan_repository", return_value=(0, "ok")), \
              patch.object(agent_supervision, "invoke_model", side_effect=[
                  agent_supervision.SupervisionError("Erreur API simulée"),
                  review, review, review, review,
@@ -107,7 +106,7 @@ class SupervisionPRTests(unittest.TestCase):
         for label in ("Sécurité", "Conformité", "Qualité", "Orchestrateur"):
             self.assertIn(f"#### {label}", summary_text)
         for text in ("Examen fictif.", "high", "Description fictive", "Preuve fictive",
-                     "Recommandation fictive", "analyse_statique", "agent_quality_gate", "cisco"):
+                     "Recommandation fictive", "analyse_statique", "agent_quality_gate"):
             self.assertIn(text, summary_text)
         self.assertIn("Rapport JSON complet, analyses statiques comprises", summary_text)
         self.assertEqual(summary_text.count("Analyse non disponible."), 4)

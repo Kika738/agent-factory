@@ -59,7 +59,6 @@ jobs:
           import os, subprocess, sys
           req = os.path.join(os.environ["GITHUB_WORKSPACE"], "trusted", "requirements.txt")
           subprocess.check_call([sys.executable, "-I", "-m", "pip", "install", "-r", req])
-          subprocess.check_call([sys.executable, "-I", "-m", "pip", "install", "cisco-ai-skill-scanner==2.3.4"])
       - name: Analyser les packages modifiés
         id: supervise
         continue-on-error: true

@@ -1,12 +1,14 @@
 """Porte qualité des agents publiés dans Agent Hub.
 
 Vérifie les entrées modifiées (ou toutes les entrées) selon les critères de quality-gate.yaml :
-secrets, injection de prompt et commandes dangereuses, outils autorisés, serveurs MCP,
-qualité des profils, unicité des noms, traçabilité (propriétaire, version, CHANGELOG)
-et données personnelles. Le script ne dépend que de PyYAML et n'accède pas au réseau.
+secrets, injection de prompt et commandes dangereuses, règles de sécurité, outils autorisés,
+serveurs MCP, qualité des profils, unicité des noms, traçabilité (propriétaire, version, CHANGELOG)
+et données personnelles. Le script ne dépend que de PyYAML et n'accède au réseau qu'avec
+l'option --llm-judge (juge LLM Capgemini, voir llm_judge.py).
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -27,6 +29,7 @@ MAX_DETAILS_PER_ENTRY = 40
 CRITERIA = {
     'secrets': 'Secrets',
     'injection': 'Injection / commandes',
+    'security': 'Sécurité',
     'tools': 'Outils',
     'mcp': 'MCP',
     'quality': 'Qualité',
@@ -121,6 +124,10 @@ class Finding:
     message: str
     file: str = ''
     line: int | None = None
+    rule: str = ''
+    judgeable: bool = False
+    note: str = ''
+    demoted_from: str = ''
 
 
 @dataclass
@@ -134,9 +141,9 @@ class Entry:
     def rel(self):
         return self.folder.relative_to(self.root).as_posix()
 
-    def add(self, criterion, severity, message, path=None, line=None):
+    def add(self, criterion, severity, message, path=None, line=None, rule='', judgeable=False):
         file = path.relative_to(self.root).as_posix() if isinstance(path, Path) else (path or '')
-        self.findings.append(Finding(criterion, severity, message, file, line))
+        self.findings.append(Finding(criterion, severity, message, file, line, rule, judgeable))
 
     def files(self):
         return sorted(p for p in self.folder.rglob('*') if p.is_file() and not p.is_symlink())
@@ -157,9 +164,43 @@ def load_config(path):
         raise ValueError(f'{path}: objet YAML attendu')
     if data.get('mode') not in ('block', 'warn'):
         raise ValueError(f'{path}: mode doit valoir block ou warn')
-    for section in ('secrets', 'tools', 'mcp', 'quality', 'owner', 'pii'):
+    for section in ('secrets', 'tools', 'mcp', 'quality', 'owner', 'pii', 'security'):
         if not isinstance(data.get(section), dict):
             raise ValueError(f'{path}: section {section} manquante')
+    rules = data['security'].get('rules')
+    if not isinstance(rules, list):
+        raise ValueError(f'{path}: security.rules doit être une liste')
+    seen = set()
+    for index, rule in enumerate(rules):
+        label = f'{path}: security.rules[{index}]'
+        if not isinstance(rule, dict):
+            raise ValueError(f'{label} doit être un objet')
+        rule_id = rule.get('id')
+        if not isinstance(rule_id, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]*', rule_id) or rule_id in seen:
+            raise ValueError(f'{label}: id absent, invalide ou dupliqué')
+        seen.add(rule_id)
+        if rule.get('severity') not in ('error', 'warning'):
+            raise ValueError(f'{label}: severity doit valoir error ou warning')
+        for key in ('category', 'message'):
+            if not isinstance(rule.get(key), str) or not rule[key].strip():
+                raise ValueError(f'{label}: {key} manquant')
+        if not isinstance(rule.get('judge', True), bool):
+            raise ValueError(f'{label}: judge doit être un booléen')
+        patterns = rule.get('patterns')
+        if not isinstance(patterns, list) or not patterns or not all(isinstance(p, str) and p for p in patterns):
+            raise ValueError(f'{label}: patterns doit être une liste non vide de chaînes')
+        for pattern in patterns:
+            try:
+                re.compile(pattern, re.IGNORECASE)
+            except re.error as error:
+                raise ValueError(f'{label}: expression invalide ({error})') from error
+    judge = data.setdefault('judge', {})
+    if not isinstance(judge, dict):
+        raise ValueError(f'{path}: judge doit être un objet')
+    for key, low, high, default in (('min_confidence', 1, 5, 5), ('max_findings', 0, 100, 10)):
+        value = judge.setdefault(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+            raise ValueError(f'{path}: judge.{key} doit être un entier entre {low} et {high}')
     return data
 
 
@@ -307,7 +348,7 @@ def check_injection(entry, texts):
         for pattern in INJECTION_PATTERNS:
             for match in pattern.finditer(text):
                 entry.add('injection', 'error', 'formulation d’injection de prompt détectée',
-                          path, line_of(text, match.start()))
+                          path, line_of(text, match.start()), 'injection-prompt', True)
         for match in HIDDEN_CHARS.finditer(text):
             if match.start() == 0 and match.group(0) == '\ufeff':
                 continue
@@ -316,10 +357,24 @@ def check_injection(entry, texts):
             break
         for label, pattern in DANGEROUS_COMMANDS:
             for match in pattern.finditer(text):
-                entry.add('injection', 'error', f'commande dangereuse : {label}', path, line_of(text, match.start()))
+                entry.add('injection', 'error', f'commande dangereuse : {label}', path, line_of(text, match.start()),
+                          'commande-dangereuse', True)
         for label, pattern in REVIEW_COMMANDS:
             for match in pattern.finditer(text):
                 entry.add('injection', 'warning', f'commande à revoir : {label}', path, line_of(text, match.start()))
+
+
+def check_security(entry, texts, config):
+    rules = [(rule, [re.compile(p, re.IGNORECASE) for p in rule['patterns']])
+             for rule in config['security']['rules']]
+    for path, text in texts.items():
+        for rule, patterns in rules:
+            lines = set()
+            for pattern in patterns:
+                lines.update(line_of(text, match.start()) for match in pattern.finditer(text))
+            for line in sorted(lines):
+                entry.add('security', rule['severity'], f'{rule["category"]} : {rule["message"]}', path, line,
+                          rule['id'], rule.get('judge', True))
 
 
 def check_tools(entry, profiles, config):
@@ -574,6 +629,7 @@ def run_gate(root, config, selected=None, changed_files=None, base_reader=None):
             manifest, description = None, None
         check_secrets(entry, texts, config)
         check_injection(entry, texts)
+        check_security(entry, texts, config)
         check_tools(entry, profiles, config)
         check_mcp(entry, profiles, config)
         check_quality(entry, profiles, bodies, config, description)
@@ -594,7 +650,7 @@ def format_path(path):
     return '<code>' + escape(cleaned).replace('|', '&#124;') + '</code>'
 
 
-def render_report(entries, mode, scope):
+def render_report(entries, mode, scope, judge_lines=()):
     errors, warnings = summarize(entries)
     blocked = errors and mode == 'block'
     if blocked:
@@ -606,6 +662,10 @@ def render_report(entries, mode, scope):
     lines = [MARKER, f'## 🛡️ Agent Quality Gate — {status}', '',
              f'Mode : **{"bloquant" if mode == "block" else "avertissement"}** · Périmètre : {scope} · '
              f'Entrées vérifiées : **{len(entries)}** · Erreurs : **{errors}** · Avertissements : **{warnings}**', '']
+    demoted = sum(bool(f.demoted_from) for e in entries for f in e.findings)
+    if demoted:
+        lines += [f'> **Revue CODEOWNER requise :** {demoted} erreur(s) rétrogradée(s) par le juge LLM. '
+                  'Le contributeur contrôle les fichiers jugés : valider chaque rétrogradation avant la fusion.', '']
     if not entries:
         lines += ['Aucune entrée d’agent (`plugins/`, `solutions/`, `applications/`, `agents/`) n’est modifiée.', '']
     else:
@@ -634,10 +694,12 @@ def render_report(entries, mode, scope):
                 icon = '❌' if finding.severity == 'error' else '⚠️'
                 location = finding.file + (f':{finding.line}' if finding.line else '')
                 lines.append(f'- {icon} **{CRITERIA[finding.criterion]}** — {finding.message}'
-                             + (f' ({format_path(location)})' if location else ''))
+                             + (f' ({format_path(location)})' if location else '')
+                             + (f' — {finding.note}' if finding.note else ''))
             if len(ordered) > MAX_DETAILS_PER_ENTRY:
                 lines.append(f'- … {len(ordered) - MAX_DETAILS_PER_ENTRY} constat(s) supplémentaire(s) non affiché(s).')
             lines += ['', '</details>', '']
+    lines.extend(judge_lines)
     lines.append('Critères : `quality-gate.yaml`. La revue des experts complète ce contrôle automatique.')
     return '\n'.join(lines) + '\n'
 
@@ -651,6 +713,8 @@ def main(argv=None):
     scope.add_argument('--entries', nargs='+', help='Entrées à vérifier, ex. plugins/mon-plugin.')
     parser.add_argument('--report', help='Écrit le rapport Markdown dans ce fichier.')
     parser.add_argument('--warn-only', action='store_true', help='Ne bloque pas, même en mode block.')
+    parser.add_argument('--llm-judge', action='store_true',
+                        help='Soumet les erreurs jugeables au juge LLM (CAPGEMINI_MODEL et CAPGEMINI_API_KEY requis).')
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve()
@@ -658,6 +722,11 @@ def main(argv=None):
         config = load_config(args.config or root / 'quality-gate.yaml')
     except (OSError, ValueError, yaml.YAMLError) as error:
         print(f'Configuration invalide : {error}', file=sys.stderr)
+        return 2
+    model = os.environ.get('CAPGEMINI_MODEL', '').strip()
+    api_key = os.environ.get('CAPGEMINI_API_KEY', '').strip()
+    if args.llm_judge and not (model and api_key):
+        print('--llm-judge requiert CAPGEMINI_MODEL et CAPGEMINI_API_KEY.', file=sys.stderr)
         return 2
     mode = 'warn' if args.warn_only else config['mode']
     changed, reader, selected = None, None, None
@@ -676,7 +745,12 @@ def main(argv=None):
     else:
         label = 'tout le hub'
     entries = run_gate(root, config, selected, changed, reader)
-    report = render_report(entries, mode, label)
+    judge_lines = ()
+    if args.llm_judge:
+        import llm_judge
+        verdicts = llm_judge.judge_entries(entries, config['judge'], model, api_key)
+        judge_lines = llm_judge.render(verdicts, config['judge']['min_confidence'])
+    report = render_report(entries, mode, label, judge_lines)
     if args.report:
         Path(args.report).write_text(report, encoding='utf-8')
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')

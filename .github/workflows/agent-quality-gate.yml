@@ -43,44 +43,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Charger le validateur et les règles de la branche cible
+      - name: Charger le validateur, le juge et les règles de la branche cible
         run: |
-          git -C "$GITHUB_WORKSPACE/trusted" show "$BASE_SHA:scripts/agent_quality_gate.py" > "$RUNNER_TEMP/agent_quality_gate.py"
+          mkdir -p "$RUNNER_TEMP/quality-gate"
+          for script in agent_quality_gate.py llm_judge.py capgemini_api.py; do
+            git -C "$GITHUB_WORKSPACE/trusted" show "$BASE_SHA:scripts/$script" > "$RUNNER_TEMP/quality-gate/$script"
+          done
           git -C "$GITHUB_WORKSPACE/trusted" show "$BASE_SHA:quality-gate.yaml" > "$RUNNER_TEMP/quality-gate.yaml"
           git -C "$GITHUB_WORKSPACE/trusted" show "$BASE_SHA:requirements.txt" > "$RUNNER_TEMP/agent-quality-requirements.txt"
           python -I -m pip install -r "$RUNNER_TEMP/agent-quality-requirements.txt"
       - name: Vérifier les packages modifiés
         id: quality-gate
         continue-on-error: true
-        run: |
-          python -I "$RUNNER_TEMP/agent_quality_gate.py" \
-            --root "$GITHUB_WORKSPACE/submission" --config "$RUNNER_TEMP/quality-gate.yaml" \
-            --base "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Installer Cisco Skill Scanner
-        run: python -m pip install cisco-ai-skill-scanner==2.3.4
-      - name: Charger l’orchestrateur de scan depuis la branche cible
-        run: |
-          git -C "$GITHUB_WORKSPACE/trusted" show "$BASE_SHA:scripts/cisco_skill_scan.py" > "$RUNNER_TEMP/cisco_skill_scan.py"
-      - name: Scanner les skills et profils d’agents
-        id: cisco-scan
-        continue-on-error: true
         env:
-          SKILL_SCANNER_LLM_API_KEY: ${{ secrets.CAPGEMINI_API_KEY }}
-          SKILL_SCANNER_LLM_MODEL: ${{ vars.CAPGEMINI_MODEL }}
-          SKILL_SCANNER_LLM_BASE_URL: https://openai.generative-eu.engine.capgemini.com/v1
-          SKILL_SCANNER_LLM_PROVIDER: openai-compatible
+          CAPGEMINI_API_KEY: ${{ secrets.CAPGEMINI_API_KEY }}
+          CAPGEMINI_MODEL: ${{ vars.CAPGEMINI_MODEL }}
+        # -E -s instead of -I: the trusted sibling modules in quality-gate/ must stay importable.
         run: |
-          python -I "$RUNNER_TEMP/cisco_skill_scan.py" \
-            --root "$GITHUB_WORKSPACE/submission" \
-            --base "$BASE_SHA" \
-            --use-llm-judge \
-            --report "$RUNNER_TEMP/cisco-skill-scan.md"
-      - name: Ajouter le rapport Cisco au résumé
+          python -E -s "$RUNNER_TEMP/quality-gate/agent_quality_gate.py" \
+            --root "$GITHUB_WORKSPACE/submission" --config "$RUNNER_TEMP/quality-gate.yaml" \
+            --base "$BASE_SHA" --llm-judge --report "$RUNNER_TEMP/agent-quality-gate.md"
+      - name: Ajouter le rapport au résumé
         if: always()
         run: |
-          if [ -f "$RUNNER_TEMP/cisco-skill-scan.md" ]; then
-            cat "$RUNNER_TEMP/cisco-skill-scan.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RUNNER_TEMP/agent-quality-gate.md" ]; then
+            cat "$RUNNER_TEMP/agent-quality-gate.md" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Signaler les erreurs des analyses
-        if: steps.quality-gate.outcome == 'failure' || steps.cisco-scan.outcome == 'failure'
+      - name: Signaler les erreurs de la porte qualité
+        if: steps.quality-gate.outcome == 'failure'
         run: exit 1

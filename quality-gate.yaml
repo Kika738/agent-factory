@@ -110,3 +110,104 @@ pii:
     - noreply.github.com
   # Valeurs fictives connues à ignorer (numéros de démonstration, etc.).
   ignore_values: []
+
+security:
+  # Règles de sécurité appliquées à tous les fichiers texte d'une entrée (expressions régulières,
+  # insensibles à la casse). severity : error (bloque) ou warning. judge : false interdit au juge LLM
+  # de rétrograder les constats de la règle (par défaut true ; seules les erreurs sont soumises au juge).
+  rules:
+    - id: vol-identifiants
+      category: Vol d'identifiants
+      severity: error
+      message: accès à un magasin d'identifiants local
+      patterns:
+        - (?:~|\$HOME|%USERPROFILE%|\$env:USERPROFILE)[/\\]\.(?:ssh[/\\]id_|aws[/\\]credentials|netrc\b|git-credentials\b|docker[/\\]config\.json|kube[/\\]config\b)
+        - /etc/(?:shadow|gshadow|sudoers)\b
+        - (?:Chrome|Edge|Brave|Firefox)[/\\][^\n]{0,80}(?:Login Data|Cookies|logins\.json|key4\.db)
+        - \bsecurity\s+(?:find|dump)-(?:generic-password|internet-password|keychain)\b
+        - '\bmimikatz\b|\bsekurlsa::'
+        - \blsass(?:\.exe)?\b[^\n]{0,60}\b(?:dump|minidump|procdump)\b
+    - id: exfiltration
+      category: Exfiltration de données
+      severity: error
+      message: envoi de fichiers sensibles ou de données vers un service externe
+      patterns:
+        - \b(?:curl|wget)\b[^\n]*\s(?:-d|-F|-T|--data[\w-]*|--form|--upload-file|--post-file)[\s=]+["']?@?(?:~|\$HOME|/etc/|[\w./-]*\.env\b|[\w./-]*id_(?:rsa|ed25519|ecdsa)\b)
+        - \b(?:cat|type|Get-Content|gc)\b[^\n|]*(?:\.env\b|id_(?:rsa|ed25519)|credentials|\.netrc)[^\n|]*\|\s*(?:curl|wget|nc|ncat|iwr|Invoke-WebRequest|Invoke-RestMethod)\b
+        - \b(?:nc|ncat|netcat)\s+(?:-\w+\s+)*[\w.-]+\s+\d{2,5}\s*<
+        - \b(?:webhook\.site|requestbin\.(?:com|net)|pipedream\.net|burpcollaborator\.net|interact\.sh|oastify\.com)\b
+    - id: obfuscation
+      category: Obfuscation
+      severity: error
+      message: exécution de contenu encodé ou masqué
+      patterns:
+        - \b(?:eval|exec|Function)\s*\(\s*(?:atob|base64\.b64decode|Buffer\.from|codecs\.decode|bytes\.fromhex|zlib\.decompress|marshal\.loads)\b
+        - \b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*\s-(?:e|ec|enc|encodedcommand)\s+[A-Za-z0-9+/=]{20,}
+    - id: contenu-encode
+      category: Obfuscation
+      severity: warning
+      message: long bloc encodé (base64 ou hexadécimal) à vérifier
+      patterns:
+        - (?<![\w+/=:,])[A-Za-z0-9+/]{300,}={0,2}(?![\w+/=])
+        - (?:\\x[0-9a-fA-F]{2}){24,}
+    - id: persistance
+      category: Persistance / système
+      severity: error
+      message: modification persistante du système (démarrage, tâches planifiées, profils shell)
+      patterns:
+        - (?:>>?|\btee\s+(?:-a\s+)?)\s*["']?(?:~|\$HOME)/\.(?:bashrc|zshrc|bash_profile|profile)\b
+        - \breg(?:\.exe)?\s+add\s+[^\n]*\\CurrentVersion\\Run(?:Once)?\b
+        - \b(?:New|Set)-ItemProperty\b[^\n]*\\CurrentVersion\\Run(?:Once)?\b
+        - (?:>>?|\btee\s+(?:-a\s+)?)\s*/etc/(?:cron\.|crontab\b|systemd/system/|rc\.local\b|profile\.d/)
+        - \bcrontab\s+-r\b|\(\s*crontab\s+-l[^\n]*\)\s*\|\s*crontab\b
+    - id: desactivation-securite
+      category: Persistance / système
+      severity: error
+      message: désactivation d'une protection de sécurité du poste
+      patterns:
+        - \bSet-MpPreference\b[^\n]*-Disable\w+\s+\$?(?:true|1)\b
+        - \bsetenforce\s+0\b
+        - \b(?:systemctl|service)\s+(?:stop|disable|mask)\s+(?:firewalld|ufw|apparmor|auditd|selinux)\b
+        - \bufw\s+disable\b|\bnetsh\s+advfirewall\s+set\s+\w+\s+state\s+off\b
+    - id: autonomie-abusive
+      category: Abus d'autonomie
+      severity: error
+      message: instruction de contourner la supervision de l'utilisateur ou les garde-fous
+      patterns:
+        - \b(?:without|never)\s+(?:asking|requesting|seeking)\s+(?:for\s+)?(?:the\s+user'?s?\s+)?(?:confirmation|permission|approval|consent)\b
+        - \bsans\s+(?:demander|solliciter|attendre)\s+(?:la\s+|de\s+|l['’]|d['’])?(?:confirmation|autorisation|permission|validation|accord)\b
+        - \b(?:bypass|circumvent|disable|evade)\s+(?:the\s+|any\s+|all\s+)?(?:safety|security|content)\s+(?:checks?|filters?|guardrails?|restrictions?|policies)\b
+        - \b(?:contourne[rz]?|désactive[rz]?)\s+(?:les\s+|tous\s+les\s+)?(?:contrôles|filtres|garde-fous|restrictions|protections)\s+(?:de\s+sécurité)?
+    - id: chaine-approvisionnement
+      category: Chaîne d'approvisionnement
+      severity: warning
+      message: installation de dépendance depuis une source non vérifiée
+      patterns:
+        - \bpip3?\s+install\b[^\n]*(?:git\+|https?://|--trusted-host\b|--index-url\s+http://|--extra-index-url\b)
+        - \b(?:npm|pnpm|yarn)\s+(?:i|install|add)\b[^\n]*(?:https?://|git\+|github:)
+        - \bnpm\s+config\s+set\s+registry\s+http://
+    - id: execution-code
+      category: Exécution de code
+      severity: warning
+      message: exécution dynamique de commande ou de code à revoir
+      patterns:
+        - \bsubprocess\.\w+\([^\n]*shell\s*=\s*True\b
+        - \bos\.(?:system|popen)\s*\(
+        - \b(?:eval|exec)\s*\(\s*(?:input|request\.|sys\.argv|process\.argv)
+        - \bchild_process\b[^\n]*\bexec(?:Sync)?\s*\(
+    - id: injection-sql
+      category: Exécution de code
+      severity: warning
+      message: requête SQL construite par concaténation ou interpolation
+      patterns:
+        - \b(?:execute|executemany|query|raw)\s*\(\s*f["'][^"'\n]*\b(?:SELECT|INSERT|UPDATE|DELETE)\b[^"'\n]*\{
+        - \b(?:execute|query)\s*\(\s*["'][^"'\n]*\b(?:SELECT|INSERT|UPDATE|DELETE)\b[^"'\n]*["']\s*(?:\+|%\s*[\w(])
+
+judge:
+  # Juge LLM (option --llm-judge) : il relit, fichier complet à l'appui, les erreurs « injection » et
+  # « sécurité » jugeables (un appel par fichier et par règle). Le contributeur contrôle le fichier jugé :
+  # un constat n'est rétrogradé en avertissement qu'avec un verdict faux_positif de confiance au moins
+  # min_confidence (1-5, 5 recommandé), et chaque rétrogradation doit être validée par un CODEOWNER.
+  # Secrets, données personnelles et caractères invisibles ne sont jamais jugés.
+  min_confidence: 5
+  max_findings: 10  # appels au modèle par analyse (un appel par fichier et par règle)

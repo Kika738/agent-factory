@@ -3,24 +3,16 @@
 import argparse
 import json
 import os
-import random
 import sys
-import time
-import urllib.error
-import urllib.request
 from dataclasses import asdict
-from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import yaml
 
 import agent_quality_gate as quality_gate
-import cisco_skill_scan
+import capgemini_api
 
-API_URL = "https://openai.generative-eu.engine.capgemini.com/v1/chat/completions"
 MAX_INPUT_BYTES = 100_000
-MAX_RESPONSE_BYTES = 1_000_000
-MAX_RETRY_DELAY = 60
 ROLES = {
     "securite": "Examine les risques de sécurité, les outils et les instructions suspectes.",
     "conformite": "Compare le contenu aux règles fournies ; signale les exigences non vérifiables.",
@@ -42,11 +34,6 @@ SYSTEM_INSTRUCTION = (
 
 class SupervisionError(Exception):
     pass
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise SupervisionError("Redirection API refusée.")
 
 
 def select_package(root: Path, entry: str) -> tuple[str, Path]:
@@ -118,86 +105,20 @@ def validate_review(value: object, role: str) -> dict:
     return value
 
 
-def parse_json_content(content: str) -> object:
-    text = content.strip()
-    if text.startswith("```"):
-        lines = text.splitlines()
-        if len(lines) >= 3 and lines[-1].strip() == "```":
-            text = "\n".join(lines[1:-1]).strip()
-    try:
-        return json.loads(text)
-    except ValueError:
-        start = text.find("{")
-        if start == -1:
-            raise
-        obj, end = json.JSONDecoder().raw_decode(text, start)
-        trailing = text[end:].strip()
-        if trailing and trailing != "```":
-            raise ValueError("Contenu inattendu après le JSON.")
-        return obj
-
-
-def retry_after_seconds(header: str | None) -> float | None:
-    if not header:
-        return None
-    header = header.strip()
-    if header.isascii() and header.isdigit():
-        return float(header)
-    try:
-        date = parsedate_to_datetime(header)
-        return max(0, date.timestamp() - time.time()) if date.tzinfo is not None else None
-    except (ValueError, OverflowError, OSError):
-        return None
-
-
 def invoke_model(model: str, api_key: str, role: str, instruction: str, context: dict) -> dict:
-    payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": SYSTEM_INSTRUCTION + instruction + " " + SCHEMA_INSTRUCTION},
-            {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
-        ],
-    }
-    request = urllib.request.Request(
-        API_URL,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-        method="POST",
-    )
-    raw = None
-    for attempt in range(4):
-        try:
-            with urllib.request.build_opener(NoRedirect()).open(request, timeout=120) as response:
-                raw = response.read(MAX_RESPONSE_BYTES + 1)
-            break
-        except urllib.error.HTTPError as error:
-            if error.code in (429, 503):
-                delay = retry_after_seconds(error.headers.get("Retry-After") if error.headers else None)
-                if delay is not None and delay > MAX_RETRY_DELAY:
-                    raise SupervisionError(
-                        f"API indisponible pour l'agent {role} : HTTP {error.code}. "
-                        f"Le délai demandé dépasse {MAX_RETRY_DELAY} s ; relancez plus tard."
-                    ) from error
-                if attempt < 3:
-                    time.sleep(max(delay, 1) if delay is not None else random.uniform(0.75, 1) * 15 * 2**attempt)
-                    continue
-            raise SupervisionError(f"API indisponible pour l'agent {role} : HTTP {error.code}.") from error
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
-            raise SupervisionError(f"Impossible de contacter l'API pour l'agent {role}.") from error
-    assert raw is not None
-    if len(raw) > MAX_RESPONSE_BYTES:
-        raise SupervisionError(f"Réponse trop volumineuse de l'agent {role}.")
+    messages = [
+        {"role": "system", "content": SYSTEM_INSTRUCTION + instruction + " " + SCHEMA_INSTRUCTION},
+        {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+    ]
     try:
-        response_data = json.loads(raw)
-        choice = response_data["choices"][0]
-        if choice.get("finish_reason") == "length":
-            raise SupervisionError(f"Réponse tronquée de l'agent {role}.")
-        content = choice["message"]["content"]
-        result = parse_json_content(content)
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
-        raise SupervisionError(f"Réponse API ou JSON invalide pour l'agent {role}.") from error
+        content = capgemini_api.chat_completion(model, api_key, messages, f"l'agent {role}")
+    except capgemini_api.ApiError as error:
+        raise SupervisionError(str(error)) from error
+    try:
+        result = capgemini_api.parse_json_content(content)
+    except ValueError as error:
+        raise SupervisionError(f"Réponse JSON invalide pour l'agent {role}.") from error
     return validate_review(result, role)
-
 
 def supervise(
     root: Path,
@@ -215,27 +136,13 @@ def supervise(
     if len(entries) != 1:
         raise SupervisionError("Le package n'a pas été reconnu par Agent Quality Gate.")
     findings = [asdict(finding) for finding in entries[0].findings]
-    cisco_code, cisco_report = cisco_skill_scan.scan_repository(root, package_roots=(relative,))
     report.update({
         "package": relative,
         "model": model,
         "fichiers_textuels": [item["path"] for item in files],
         "fichiers_non_analyses": skipped,
-        "analyse_statique": {
-            "agent_quality_gate": findings,
-            "cisco": {
-                "code": cisco_code,
-                "etat": (
-                    "termine_sans_echec" if cisco_code == 0 else
-                    "constats_ou_erreur_a_verifier" if cisco_code == 1 else
-                    "erreur_execution"
-                ),
-                "rapport": cisco_report,
-            },
-        },
+        "analyse_statique": {"agent_quality_gate": findings},
     })
-    if cisco_code == 2:
-        raise SupervisionError("Cisco Skill Scanner n'a pas pu être exécuté ; voir le rapport.")
     context = {
         "package": relative,
         "fichiers": files,

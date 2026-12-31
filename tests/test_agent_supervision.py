@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import agent_supervision as supervision
+import capgemini_api
 
 
 class SupervisionTests(unittest.TestCase):
@@ -39,18 +40,15 @@ class SupervisionTests(unittest.TestCase):
         (self.package / "image.bin").write_bytes(b"\x00\xff")
         review = {"resume": "Examen effectué.", "constats": []}
         report = {"statut": "incomplet"}
-        with patch.object(supervision.cisco_skill_scan, "scan_repository",
-                          return_value=(0, "Rapport Cisco fictif")) as scanner, \
-             patch.object(supervision, "invoke_model", return_value=review) as model:
+        with patch.object(supervision, "invoke_model", return_value=review) as model:
             supervision.supervise(self.root, "plugins/fixture", "model-test", "key-test", report)
 
         self.assertEqual(report["statut"], "termine_revue_humaine_requise")
         self.assertEqual(report["fichiers_non_analyses"], ["plugins/fixture/image.bin"])
-        scanner.assert_called_once_with(self.root, package_roots=("plugins/fixture",))
         self.assertEqual(model.call_count, 4)
         for call in model.call_args_list[:3]:
             context = call.args[4]
-            self.assertEqual(context["analyse_statique"]["cisco"]["rapport"], "Rapport Cisco fictif")
+            self.assertEqual(set(context["analyse_statique"]), {"agent_quality_gate"})
             self.assertTrue(context["fichiers"])
             self.assertIn("tools", context["regles"])
         orchestrator_context = model.call_args_list[3].args[4]
@@ -64,8 +62,7 @@ class SupervisionTests(unittest.TestCase):
         (self.package / "example.txt").write_text("access_token=AbCdEfGhIjKlMnOp123456789", encoding="utf-8")
         review = {"resume": "Examen avec alerte statique.", "constats": []}
         report = {"statut": "incomplet"}
-        with patch.object(supervision.cisco_skill_scan, "scan_repository", return_value=(0, "ok")), \
-             patch.object(supervision, "invoke_model", return_value=review) as model:
+        with patch.object(supervision, "invoke_model", return_value=review) as model:
             supervision.supervise(self.root, "plugins/fixture", "model-test", "key-test", report)
         self.assertEqual(model.call_count, 4)
         self.assertEqual(report["statut"], "termine_revue_humaine_requise")
@@ -81,8 +78,7 @@ class SupervisionTests(unittest.TestCase):
         (self.package / "README.md").write_text("Reference: api.example.invalid", encoding="utf-8")
         report = {"statut": "incomplet"}
         review = {"resume": "Règles de confiance appliquées.", "constats": []}
-        with patch.object(supervision.cisco_skill_scan, "scan_repository", return_value=(0, "ok")), \
-             patch.object(supervision, "invoke_model", return_value=review) as model:
+        with patch.object(supervision, "invoke_model", return_value=review) as model:
             supervision.supervise(
                 self.root, "plugins/fixture", "model-test", "key-test", report, config_path=trusted
             )
@@ -93,35 +89,19 @@ class SupervisionTests(unittest.TestCase):
         ))
         self.assertEqual(model.call_args_list[0].args[4]["regles"]["secrets"]["internal_domains"], ["example.invalid"])
 
-    def test_scanner_error_and_invalid_package_stop_before_api(self):
-        report = {"statut": "incomplet"}
-        with patch.object(supervision.cisco_skill_scan, "scan_repository", return_value=(2, "scanner absent")), \
-             patch.object(supervision, "invoke_model") as model:
-            with self.assertRaisesRegex(supervision.SupervisionError, "Cisco"):
-                supervision.supervise(self.root, "plugins/fixture", "model-test", "key-test", report)
-        model.assert_not_called()
+    def test_invalid_package_is_rejected(self):
         with self.assertRaises(supervision.SupervisionError):
             supervision.select_package(self.root, "plugins/../outside")
-
-    def test_scanner_finding_is_preserved_even_if_agents_find_nothing(self):
-        report = {"statut": "incomplet"}
-        review = {"resume": "Aucun constat supplémentaire.", "constats": []}
-        with patch.object(supervision.cisco_skill_scan, "scan_repository",
-                          return_value=(1, "HIGH: finding fictif")), \
-             patch.object(supervision, "invoke_model", return_value=review):
-            supervision.supervise(self.root, "plugins/fixture", "model-test", "key-test", report)
-        self.assertEqual(report["analyse_statique"]["cisco"]["etat"], "constats_ou_erreur_a_verifier")
-        self.assertIn("HIGH", report["analyse_statique"]["cisco"]["rapport"])
 
     def test_api_request_and_invalid_response(self):
         review = {"resume": "Un résultat fictif.", "constats": []}
         response = {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(review)}}]}
-        with patch("agent_supervision.urllib.request.build_opener") as build:
+        with patch("capgemini_api.urllib.request.build_opener") as build:
             build.return_value.open.return_value = io.BytesIO(json.dumps(response).encode())
             actual = supervision.invoke_model("fake-model", "fake-key", "securite", "Review", {"test": 1})
             request = build.return_value.open.call_args.args[0]
             self.assertEqual(actual, review)
-            self.assertEqual(request.full_url, supervision.API_URL)
+            self.assertEqual(request.full_url, capgemini_api.API_URL)
             self.assertEqual(request.get_header("Authorization"), "Bearer fake-key")
             payload = json.loads(request.data)
             self.assertEqual(payload["model"], "fake-model")
@@ -136,8 +116,8 @@ class SupervisionTests(unittest.TestCase):
                 supervision.invoke_model("fake-model", "fake-key", "securite", "Review", {})
 
     def test_api_failure_reports_status_without_echoing_credentials(self):
-        error = urllib.error.HTTPError(supervision.API_URL, 401, "fake-key", {}, None)
-        with patch("agent_supervision.urllib.request.build_opener") as build:
+        error = urllib.error.HTTPError(capgemini_api.API_URL, 401, "fake-key", {}, None)
+        with patch("capgemini_api.urllib.request.build_opener") as build:
             build.return_value.open.side_effect = error
             with self.assertRaises(supervision.SupervisionError) as raised:
                 supervision.invoke_model("fake-model", "fake-key", "securite", "Review", {})
@@ -147,9 +127,9 @@ class SupervisionTests(unittest.TestCase):
     def test_api_retries_on_http_429_before_succeeding(self):
         review = {"resume": "Réponse après attente.", "constats": []}
         response = {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(review)}}]}
-        rate_limit = urllib.error.HTTPError(supervision.API_URL, 429, "Too Many Requests", {"Retry-After": "2"}, None)
-        with patch("agent_supervision.urllib.request.build_opener") as build, \
-             patch("agent_supervision.time.sleep") as sleep:
+        rate_limit = urllib.error.HTTPError(capgemini_api.API_URL, 429, "Too Many Requests", {"Retry-After": "2"}, None)
+        with patch("capgemini_api.urllib.request.build_opener") as build, \
+             patch("capgemini_api.time.sleep") as sleep:
             build.return_value.open.side_effect = [rate_limit, io.BytesIO(json.dumps(response).encode())]
             actual = supervision.invoke_model("fake-model", "fake-key", "orchestrateur", "Review", {})
         self.assertEqual(actual, review)
@@ -157,11 +137,11 @@ class SupervisionTests(unittest.TestCase):
 
     def test_api_does_not_retry_before_http_date_when_delay_exceeds_budget(self):
         error = urllib.error.HTTPError(
-            supervision.API_URL, 429, "Too Many Requests", {"Retry-After": formatdate(1090, usegmt=True)}, None,
+            capgemini_api.API_URL, 429, "Too Many Requests", {"Retry-After": formatdate(1090, usegmt=True)}, None,
         )
-        with patch("agent_supervision.urllib.request.build_opener") as build, \
-             patch("agent_supervision.time.time", return_value=1000), \
-             patch("agent_supervision.time.sleep") as sleep:
+        with patch("capgemini_api.urllib.request.build_opener") as build, \
+             patch("capgemini_api.time.time", return_value=1000), \
+             patch("capgemini_api.time.sleep") as sleep:
             build.return_value.open.side_effect = error
             with self.assertRaisesRegex(supervision.SupervisionError, "HTTP 429.*relancez plus tard"):
                 supervision.invoke_model("fake-model", "fake-key", "orchestrateur", "Review", {})
@@ -172,7 +152,6 @@ class SupervisionTests(unittest.TestCase):
         target = self.root / "report.json"
         review = {"resume": "Avis fictif.", "constats": []}
         with patch.dict(os.environ, {"CAPGEMINI_MODEL": "model-test", "CAPGEMINI_API_KEY": "key-test"}), \
-             patch.object(supervision.cisco_skill_scan, "scan_repository", return_value=(0, "ok")), \
              patch.object(supervision, "invoke_model", return_value=review):
             result = supervision.main([
                 "--root", str(self.root), "--entry", "plugins/fixture",
@@ -188,7 +167,6 @@ class SupervisionTests(unittest.TestCase):
     def test_cli_writes_incomplete_report_on_api_failure(self):
         target = self.root / "report.json"
         with patch.dict(os.environ, {"CAPGEMINI_MODEL": "model-test", "CAPGEMINI_API_KEY": "key-test"}), \
-             patch.object(supervision.cisco_skill_scan, "scan_repository", return_value=(0, "ok")), \
              patch.object(supervision, "invoke_model", side_effect=supervision.SupervisionError("API indisponible")):
             result = supervision.main([
                 "--root", str(self.root), "--entry", "plugins/fixture",
